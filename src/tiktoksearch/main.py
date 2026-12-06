@@ -6,7 +6,7 @@ import duckdb
 from pathlib import Path
 import pyarrow.parquet as pq
 import pyarrow as pa
-from huggingface_hub import HfFileSystem, save_torch_state_dict
+from huggingface_hub import HfFileSystem
 import sys
 import json
 
@@ -16,11 +16,11 @@ CACHE_DIR.mkdir(exist_ok=True)
 SIZES_PATH = Path(__file__).parent / "parquet_sizes.json"
 CONFIG_PATH = Path(__file__).parent / "config.json"
 SCHEMA_PATH = Path(__file__).parent / "schema.json"
+OPERATOR_PATTERN = re.compile(r"^(>=|<=|!=|>|<|=)?\s*(.+)$")
 
 folder = "datasets/datasocial/tiktok-5.6B-videos/data"
 start_file_index = 10
 end_file_index = 15
-column_types = {"caption": "string", "hashtags": "list"}
 keywords = {}
 
 
@@ -35,6 +35,10 @@ def write_json(file_path, data: dict):
     with open(file_path, "w") as f:
         json.dump(data, f, indent=2)
 
+def get_column_schema():
+    rows = load_json(SCHEMA_PATH)
+    return {row["column_name"]: row["column_type"] for row in rows}
+
 
 # load config and parquet file size values
 config, parquet_sizes = load_json(CONFIG_PATH), load_json(SIZES_PATH)
@@ -43,7 +47,22 @@ max_bytes = config.get("max_local_parquet_byte_size", 500 * (1024**2))
 #only user defined columns are saved to save space, by default all columns are saved
 save_columns = config.get("columns", config["default_columns"])
 output_columns = config.get("output_columns", save_columns)
+column_types = get_column_schema()
 
+def get_type(schema_type:str):
+    if schema_type.endswith("[]"):
+        return "list"
+    if schema_type == "VARCHAR":
+        return "text"
+    if schema_type.startswith("TIMESTAMP"):
+        return "time"
+    return "number"
+
+def validate_arg_count():
+    # arguments have to come in pairs
+    if (len(sys.argv) - 1) % 2 != 0:
+        print("Each column needs a value. Usage: python main.py column value [column value ...]")
+        sys.exit()
 
 def validate_args():
     # check that passed columns are valid columns in parquet file.
@@ -61,10 +80,10 @@ def validate_arg_values():
 
 def parse_args():
     for i in range(1,len(sys.argv), 2):
-        if sys.argv[i] in column_types and sys.argv[i+1] not in column_types:
             keywords[sys.argv[i]] = sys.argv[i+1].split(",")
 
 def input_validation():
+    validate_arg_count()
     validate_args()
     validate_arg_values()
     parse_args()
@@ -79,6 +98,11 @@ def check_columns():
         if not re.fullmatch(r"\w+", c):
             print("invalid output column spelling or format in config file")
             sys.exit()
+
+def check_for_temp_file(file_path: Path):
+    # check for tmp files in cache directory
+    file_name = file_path.stem
+    return list(CACHE_DIR.glob(f"{file_name}*.tmp"))
 
 #build parquet file name, needs to be rebuilt for different column save selections
 def get_parquet_name(file_path):
@@ -135,8 +159,9 @@ def get_parquet_file(file_path):
         return local_parquet_path, True
 
     # check to see if all search columns are within output columns. Only want to build table if we can use it later.
-    if not set(keywords) <= set(output_columns):
+    if not set(keywords) <= set(save_columns):
         return hf_path, False
+
 
     file_size = parquet_sizes.get(key, None)
     # check to see if filtered file_size for this month has already been calculated.
@@ -144,8 +169,15 @@ def get_parquet_file(file_path):
     if file_size is not None and file_size > max_bytes:
         return hf_path, False
 
+    # month has a tmp file, means program crashed while trying to save parquet to disk. Don't try again
+    if check_for_temp_file(file_path):
+        return hf_path, False
+
     # no parquet file size for this month has been calculated. Build a parquet file in memory from filtered table
     # and save to disk if built file is less than max_bytes
+    #create temp file for parquet save
+    temp_path = cached_parquet_path.with_suffix(".tmp")
+    temp_path.touch()
 
     table = build_filtered_table(hf_path)
     # write parquet file to buffer in memory
@@ -161,27 +193,49 @@ def get_parquet_file(file_path):
     # save to disk if size <= max_bytes
     if size <= max_bytes:
         # write to temp file incase program runs out of memory so cache check doesn't return unfinished parquet
-        temp_path = cached_parquet_path.with_suffix(".tmp")
         with open(temp_path, "wb") as f:
             f.write(buf.getbuffer())
         # only name cached file .parquet if file completes.
         os.replace(temp_path, cached_parquet_path)
+    else:
+        # buffer size was too big, delete empty tmp file.
+        temp_path.unlink()
 
     del buf
     return table, True
+
+def build_condition(column:str, values:list):
+    # return (sql_query, params) for duckdb sql
+    col_type = column_types[column]
+
+    #for caption search
+    if get_type(col_type) == "text":
+        query = " AND ".join([f'contains(lower("{column}"), lower(?))'] * len(values))
+        return f"({query})", values
+
+    #for hashtag/hashtag_ids search
+    if get_type(col_type) == "list":
+        # use CAST to turn "123" into int:123 for hashtag id search, keeps value as string for regular hashtags.
+        return f'list_has_any("{column}", CAST(? AS {col_type}))', values
+
+    # user could pass 2 values for a column views >= 1000, <=5000
+    parts, params = [], []
+    for v in values:
+        # get the operation and int for each value. ">=1000" -> [">=", "1000"]
+        operation, value = OPERATOR_PATTERN.match(v).groups()
+        parts.append(f'"{column}" {operation or "="} CAST(? AS {col_type}') # turn  ? string into int. only timestamp and number is passed here
+        params.append(value.strip())
+    return f"(" + " AND ". join(parts) + ")", params
+
 
 def search_tables(source, is_filtered):
     conditions = []
     params = []
     #get all conditions to pass into sql query
     for column, values in keywords.items():
-        if column_types[column] == "string":
-            ors = " AND ".join(["contains(lower(caption), lower(?))"] * len(values))
-            conditions.append(f"({ors})")
-            params.extend(values)
-        if column_types[column] == "list":
-            conditions.append("list_has_any(hashtags, ?)")
-            params.append(values)
+        sql, param = build_condition(column, values)
+        conditions.append(sql)
+        param.extend(param)
 
     # if the file is not filtered yet (remote path)
     if not is_filtered:
