@@ -1,7 +1,7 @@
 import os
 import re
 import io
-from os import path
+import logging
 from datetime import datetime, timedelta
 import duckdb
 from pathlib import Path
@@ -10,6 +10,13 @@ import pyarrow as pa
 from huggingface_hub import HfFileSystem
 import sys
 import json
+
+from huggingface_hub.errors import HfHubHTTPError
+logging.basicConfig(
+    level=logging.ERROR,
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    filename="app.log",  # Omit this line to log to the console instead
+)
 
 # create cache folder if it doesn't exist. Files are written to cache folder during runtime if file size <= max_bytes
 # by default, max_bytes is 500 MB
@@ -22,6 +29,7 @@ CONFIG_PATH = Path(__file__).parent / "config.json"
 SCHEMA_PATH = Path(__file__).parent / "schema.json"
 OPERATOR_PATTERN = re.compile(r"^(>=|<=|!=|>|<|=)?\s*(.+)$")
 COLUMN_CAPTION = f"caption != '' AND len(hashtags) > 0"
+repo_path = "datasets/datasocial/tiktok-5.6B-videos"
 folder = "datasets/datasocial/tiktok-5.6B-videos/data"
 
 start_file_index = 10
@@ -105,6 +113,33 @@ def check_for_temp_file(file_path: Path):
     # check for tmp files in cache directory
     file_name = Path(file_path).stem
     return list(CACHE_DIR.glob(f"{file_name}*.tmp"))
+
+def get_hf_system():
+    fs = HfFileSystem()
+    try:
+        fs.exists(repo_path)
+    except FileNotFoundError:
+        logging.error(f"Repo not found or requires authentication.")
+        sys.exit(1)
+    except HfHubHTTPError as e:
+        logging.error(f"HTTP error occurred (e.g., 401 Unauthorized, 403 Forbidden): {e}")
+        sys.exit(1)
+    except Exception as e:
+        logging.error(f"Possible network issue or huggingface issue")
+        sys.exit(1)
+    else:
+        return fs
+
+def schema_validation():
+    remote_path = f"hf://datasets/datasocial/tiktok-5.6B-videos/data/2015-05.parquet"
+    schema = pq.read_schema(remote_path)
+    for col in save_columns:
+        try:
+            field_name = schema.field(col).name
+            print(field_name)
+        except KeyError as e:
+            sys.exit(f"{col} does not exist in schema")
+
 
 #build parquet file name, needs to be rebuilt for different column save selections
 def get_parquet_name(file_path):
@@ -271,11 +306,20 @@ def search_tables(source, is_filtered):
 
 
 if __name__ == '__main__':
+    # sanity check
+    # 1) check network connection to huggingface repo
+    # 2) check schema validation for column checks
+    fs = get_hf_system()
+    logging.info("File system is working")
+    schema_validation()
+    logging.info("Schema is validated")
     start_time = datetime.now()
+    logging.info(start_time)
     input_validation()
-    fs = HfFileSystem()
+    #fs = HfFileSystem()
     tables = []
     files = sorted(fs.glob(f"{folder}/*.parquet"))
+    #print(schema.field("hashtags").name)
     for i in range(start_file_index,end_file_index):
         # source can be
         # 1) hf_path
