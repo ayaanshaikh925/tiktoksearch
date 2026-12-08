@@ -2,7 +2,7 @@ import os
 import re
 import io
 from os import path
-
+from datetime import datetime, timedelta
 import duckdb
 from pathlib import Path
 import pyarrow.parquet as pq
@@ -11,6 +11,9 @@ from huggingface_hub import HfFileSystem
 import sys
 import json
 
+# create cache folder if it doesn't exist. Files are written to cache folder during runtime if file size <= max_bytes
+# by default, max_bytes is 500 MB
+Path("cache").mkdir(exist_ok=True)
 ROOT_DIR = Path(__file__).resolve().parents[2]
 CACHE_DIR = ROOT_DIR / "cache"
 CACHE_DIR.mkdir(exist_ok=True)
@@ -18,8 +21,9 @@ SIZES_PATH = Path(__file__).parent / "parquet_sizes.json"
 CONFIG_PATH = Path(__file__).parent / "config.json"
 SCHEMA_PATH = Path(__file__).parent / "schema.json"
 OPERATOR_PATTERN = re.compile(r"^(>=|<=|!=|>|<|=)?\s*(.+)$")
-
+COLUMN_CAPTION = f"caption != '' AND len(hashtags) > 0"
 folder = "datasets/datasocial/tiktok-5.6B-videos/data"
+
 start_file_index = 10
 end_file_index = 15
 keywords = {}
@@ -178,6 +182,7 @@ def get_parquet_file(file_path):
     temp_path = cached_parquet_path.with_suffix(".tmp")
     temp_path.touch()
 
+
     table = build_filtered_table(hf_path)
     # write parquet file to buffer in memory
     buf = io.BytesIO()
@@ -203,27 +208,30 @@ def get_parquet_file(file_path):
     del buf
     return table, True
 
-def build_condition(column:str, values:list):
+def build_sql_filter_condition(column:str, values:list):
     # return (sql_query, params) for duckdb sql
     col_type = column_types[column]
 
-    #for caption search
+    # build a query when col_type == 'text'
     if get_type(col_type) == "text":
         query = " AND ".join([f'contains(lower("{column}"), lower(?))'] * len(values))
         return f"({query})", values
 
-    #for hashtag/hashtag_ids search
+    # build a query when col_type == 'list'
     if get_type(col_type) == "list":
         # use CAST to turn "123" into int:123 for hashtag id search, keeps value as string for regular hashtags.
         return f'list_has_any("{column}", CAST(? AS {col_type}))', [values]
 
-    # user could pass 2 values for a column views >= 1000, <=5000
+    # user could pass 2 values for a column views >= 1000, <=5000.
+    # build a query for col_type == 'number'
     parts, params = [], []
+    #iterate over each search term.
     for v in values:
         # get the operation and int for each value. ">=1000" -> [">=", "1000"]
-        operation, value = OPERATOR_PATTERN.match(v).groups()
-        parts.append(f'"{column}" {operation or "="} CAST(? AS {col_type})') # turn  ? string into int. only timestamp and number is passed here
-        params.append(value.strip())
+        arithmetic_operation, column_value = OPERATOR_PATTERN.match(v).groups()
+        # build sql query
+        parts.append(f'"{column}" {arithmetic_operation or "="} CAST(? AS {col_type})') # turn  ? string into int. only timestamp and number is passed here
+        params.append(column_value.strip()) # remove leading and trailing whitespace in column_value
     return f"(" + " AND ". join(parts) + ")", params
 
 
@@ -232,8 +240,8 @@ def search_tables(source, is_filtered):
     params = []
     #get all conditions to pass into sql query
     for column, values in keywords.items():
-        sql, param = build_condition(column, values)
-        conditions.append(sql)
+        sql_statement, param = build_sql_filter_condition(column, values)
+        conditions.append(sql_statement)
         params.extend(param)
 
     # if the file is not filtered yet (remote path)
@@ -263,16 +271,24 @@ def search_tables(source, is_filtered):
 
 
 if __name__ == '__main__':
+    start_time = datetime.now()
     input_validation()
     fs = HfFileSystem()
     tables = []
     files = sorted(fs.glob(f"{folder}/*.parquet"))
     for i in range(start_file_index,end_file_index):
-        source, file_path = get_parquet_file(files[i])
-        table = search_tables(source,file_path)
+        # source can be
+        # 1) hf_path
+        # 2) local cache
+        # 3) in memory pyarrow table
+        source, is_filtered = get_parquet_file(files[i])
+        table = search_tables(source, is_filtered)
         tables.append(table)
         print(table.num_rows)
 
     new_table = pa.concat_tables(tables)
+    end_time = datetime.now()
+    total_time = end_time-start_time
     print(new_table.num_rows)
+    print(f"Total time = {total_time.total_seconds()}")
 
