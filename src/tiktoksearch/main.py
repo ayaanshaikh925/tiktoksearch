@@ -1,6 +1,7 @@
 import os
 import re
 import io
+from os import path
 
 import duckdb
 from pathlib import Path
@@ -45,8 +46,8 @@ config, parquet_sizes = load_json(CONFIG_PATH), load_json(SIZES_PATH)
 #default max local parquet file is 500 MB
 max_bytes = config.get("max_local_parquet_byte_size", 500 * (1024**2))
 #only user defined columns are saved to save space, by default all columns are saved
-save_columns = config.get("columns", config["default_columns"])
-output_columns = config.get("output_columns", save_columns)
+save_columns:list = config.get("saved_columns", config["default_columns"])
+output_columns:dict= config.get("output_columns", save_columns)
 column_types = get_column_schema()
 
 def get_type(schema_type:str):
@@ -61,8 +62,7 @@ def get_type(schema_type:str):
 def validate_arg_count():
     # arguments have to come in pairs
     if (len(sys.argv) - 1) % 2 != 0:
-        print("Each column needs a value. Usage: python main.py column value [column value ...]")
-        sys.exit()
+        sys.exit("Each column needs a value. Usage: python main.py column value [column value ...] \n Exiting...")
 
 def validate_args():
     # check that passed columns are valid columns in parquet file.
@@ -92,16 +92,14 @@ def input_validation():
 def check_columns():
     for c in save_columns:
         if not re.fullmatch(r"\w+", c):
-            print("invalid save column spelling or format in config file")
-            sys.exit()
+            sys.exit("invalid save column spelling or format in config file \n Exiting...")
     for c in output_columns:
         if not re.fullmatch(r"\w+", c):
-            print("invalid output column spelling or format in config file")
-            sys.exit()
+            sys.exit("invalid save column spelling or format in config file \n Exiting...")
 
 def check_for_temp_file(file_path: Path):
     # check for tmp files in cache directory
-    file_name = file_path.stem
+    file_name = Path(file_path).stem
     return list(CACHE_DIR.glob(f"{file_name}*.tmp"))
 
 #build parquet file name, needs to be rebuilt for different column save selections
@@ -140,8 +138,9 @@ def find_compatible_cache(file_path, needed_columns):
     if not matches:
         return None
     else:
-        # return smallest file size that can run our query
-        return str(min(matches)[1])
+        # return smallest file size that can run our query. only run min on file_size variable.
+        smallest = min(matches, key= lambda m: m[0])[1]
+        return smallest.as_posix()
 
 # parquet file selection logic
 def get_parquet_file(file_path):
@@ -216,14 +215,14 @@ def build_condition(column:str, values:list):
     #for hashtag/hashtag_ids search
     if get_type(col_type) == "list":
         # use CAST to turn "123" into int:123 for hashtag id search, keeps value as string for regular hashtags.
-        return f'list_has_any("{column}", CAST(? AS {col_type}))', values
+        return f'list_has_any("{column}", CAST(? AS {col_type}))', [values]
 
     # user could pass 2 values for a column views >= 1000, <=5000
     parts, params = [], []
     for v in values:
         # get the operation and int for each value. ">=1000" -> [">=", "1000"]
         operation, value = OPERATOR_PATTERN.match(v).groups()
-        parts.append(f'"{column}" {operation or "="} CAST(? AS {col_type}') # turn  ? string into int. only timestamp and number is passed here
+        parts.append(f'"{column}" {operation or "="} CAST(? AS {col_type})') # turn  ? string into int. only timestamp and number is passed here
         params.append(value.strip())
     return f"(" + " AND ". join(parts) + ")", params
 
@@ -235,7 +234,7 @@ def search_tables(source, is_filtered):
     for column, values in keywords.items():
         sql, param = build_condition(column, values)
         conditions.append(sql)
-        param.extend(param)
+        params.extend(param)
 
     # if the file is not filtered yet (remote path)
     if not is_filtered:
