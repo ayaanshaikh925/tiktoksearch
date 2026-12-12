@@ -5,7 +5,7 @@ from constants import *
 #only user defined columns are saved to save space, by default all columns are saved
 column_types = get_column_schema()
 config = load_json(CONFIG_PATH)
-save_columns:list = config.get("saved_columns", config["default_columns"])
+save_columns:list = config.get("cached_columns", config["default_columns"])
 output_columns:dict= config.get("output_columns", save_columns)
 
 def validate_arg_count():

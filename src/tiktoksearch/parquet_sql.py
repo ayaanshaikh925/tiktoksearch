@@ -6,8 +6,8 @@ import pyarrow.csv as csv
 import pyarrow as pa
 import os
 from hf_validation import save_columns
-from utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, parquet_save_name
-from constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN, OUTPUT_DIR
+from utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, remove_redundant_cache
+from constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN
 from input_validation import config, output_columns
 
 column_types = get_column_schema()
@@ -23,7 +23,8 @@ def build_filtered_table(hf_path: str):
 
 # parquet file selection logic
 def get_parquet_file(file_path, keywords, parquet_sizes):
-    # return (source, is_filtered). source will be used by duckdb. source can be either remote hf_pth or pyarrow table
+    # return (source, is_filtered). source will be used by duckdb.
+    # source can be either remote hf_path, local parquet file or pyarrow table
     max_bytes = config.get("max_local_parquet_byte_size", 500 * (1024 ** 2))
     hf_path = f"hf://{file_path}"
     key = get_parquet_name(file_path)
@@ -77,6 +78,7 @@ def get_parquet_file(file_path, keywords, parquet_sizes):
             f.write(buf.getbuffer())
         # only name cached file .parquet if file completes.
         os.replace(temp_path, cached_parquet_path)
+        remove_redundant_cache(file_path, cached_parquet_path, save_columns)
     else:
         # buffer size was too big, delete empty tmp file.
         temp_path.unlink()

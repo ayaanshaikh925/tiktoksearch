@@ -71,3 +71,16 @@ def parquet_save_name(keywords:dict, start_month, end_month):
         join_string = f"{column}_" + "_".join(search_terms)
         save_string += join_string
     return save_string
+
+# delete cached files that are contained in newly written cache file.
+def remove_redundant_cache(file_path, new_path, new_columns):
+    file_name = Path(file_path).stem
+    new_columns = set(new_columns)
+    for old in CACHE_DIR.glob(f"{file_name}__*.parquet"):
+        if old == Path(new_path):
+            # skip over the newly written file. only checking older cached parquets
+            continue
+        old_columns = set(pq.read_schema(old).names)
+        if old_columns <= new_columns:
+            # delete parquet that are subset of parquet stored at new_path
+            old.unlink()

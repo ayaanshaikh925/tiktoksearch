@@ -34,7 +34,6 @@ def schema_validation():
     for col in save_columns:
         try:
             field_name = schema.field(col).name
-            print(f"{field_name} validated")
         except KeyError as e:
             logger.error(f"{col} does not exist in schema")
             sys.exit(1)

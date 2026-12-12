@@ -1,8 +1,10 @@
 from datetime import datetime
+from tqdm import tqdm
 from input_validation import *
 from constants import *
 from hf_validation import *
 from parquet_sql import *
+from utils import *
 
 logger = logging.getLogger(__name__)
 
@@ -10,21 +12,20 @@ logger = logging.getLogger(__name__)
 # by default, max_bytes is 500 MB
 CACHE_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
+LOGS_DIR.mkdir(exist_ok=True)
 start_file_index = 10
 end_file_index = 15
-keywords = parse_args()
 # load config and parquet file size values
-config, parquet_sizes = load_json(CONFIG_PATH), load_json(SIZES_PATH)
+parquet_sizes = load_json(SIZES_PATH)
 #default max local parquet file is 500 MB
-max_bytes = config.get("max_local_parquet_byte_size", 500 * (1024**2))
 
 
 
 if __name__ == '__main__':
     logging.basicConfig(
-        level=logging.ERROR,
+        level=logging.INFO,
         format="%(asctime)s - %(levelname)s - %(message)s",
-        filename="app.log",
+        filename=ROOT_DIR / "logs" / "app.log",
     )
     # sanity check
     # 1) check network connection to huggingface repo
@@ -34,27 +35,31 @@ if __name__ == '__main__':
     start_time = datetime.now()
     logging.info(start_time)
     input_validation()
+    keywords = parse_args()
     tables = []
     files = sorted(fs.glob(f"{folder}/*.parquet"))
-    for i in range(start_file_index,end_file_index):
-        # source can be
-        # 1) hf_path
-        # 2) local cache
-        # 3) in memory pyarrow table
-        source, is_filtered = get_parquet_file(files[i], keywords, parquet_sizes)
-        table = search_tables(source, is_filtered, keywords)
-        tables.append(table)
-        print(table.num_rows)
+    with tqdm(range(start_file_index,end_file_index), desc="Months", unit=" month") as bar:
+        for i in bar:
+            month = Path(files[i]).stem
+            # progress bar for source fetch
+            bar.set_postfix_str(f"loading {month}")
+            source, is_filtered = get_parquet_file(files[i], keywords, parquet_sizes)
+
+            # progress bar for source filter
+            bar.set_postfix_str(f"searching {month}")
+            table = search_tables(source, is_filtered, keywords)
+            tables.append(table)
+
+            bar.set_postfix_str(f"{month}: {table.num_rows} rows")
 
     new_table = pa.concat_tables(tables)
-    print(new_table.slice(0,5))
     end_time = datetime.now()
     total_time = end_time-start_time
-    print(new_table.num_rows)
+    print(f"{new_table.num_rows} results found")
     print(f"Total time = {total_time.total_seconds()}")
 
     start_month = Path(files[start_file_index]).stem
-    end_month = Path(files[end_file_index]).stem
+    end_month = Path(files[end_file_index-1]).stem
     save_path = OUTPUT_DIR / parquet_save_name(keywords, start_month, end_month)
     save_arrow_table_to_disk(new_table, save_path)
 
