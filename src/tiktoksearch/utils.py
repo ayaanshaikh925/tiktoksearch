@@ -1,7 +1,7 @@
 import json
+import pyarrow.parquet as pq
 from pathlib import Path
-from constants import SCHEMA_PATH
-
+from constants import SCHEMA_PATH, CACHE_DIR
 
 def load_json(path: Path):
     if path.exists():
@@ -26,3 +26,48 @@ def get_type(schema_type:str):
     if schema_type.startswith("TIMESTAMP"):
         return "time"
     return "number"
+
+def check_for_temp_file(file_path: Path):
+    # check for tmp files in cache directory
+    file_name = Path(file_path).stem
+    return list(CACHE_DIR.glob(f"{file_name}*.tmp"))
+
+#build parquet file name, needs to be rebuilt for different column save selections
+def get_parquet_name(file_path):
+    # import in function to avoid circular import
+    from input_validation import save_columns, config
+    cols = ""
+    file_name = Path(file_path).stem
+    if save_columns != config.get("default_columns"):
+        cols = "_".join(sorted(save_columns))
+    # return string in format 2020-09_column1_column2.
+    if cols != "":
+        return f"{file_name}__{cols}"
+    else:
+        #return filename 2020-09 if all columns selected (default behavior)
+        return file_name
+
+def find_compatible_cache(file_path, needed_columns):
+    file_name = Path(file_path).stem
+    matches = []
+    for file in CACHE_DIR.glob(f"{file_name}__*.parquet"):
+        # column names of current parquet file in cache that matches file_path's month
+        columns = set(pq.read_schema(file).names)
+        #check if current parquet file is a superset of the file we need
+        if set(needed_columns) <= set(columns):
+            matches.append((file.stat().st_size, file))
+
+    if not matches:
+        return None
+    else:
+        # return smallest file size that can run our query. only run min on file_size variable.
+        smallest = min(matches, key= lambda m: m[0])[1]
+        # return as posix path so hf path does not get converted into windows path if user os is windows
+        return smallest.as_posix()
+
+def parquet_save_name(keywords:dict, start_month, end_month):
+    save_string = f"{start_month}__{end_month}_"
+    for column, search_terms in keywords.items():
+        join_string = f"{column}_" + "_".join(search_terms)
+        save_string += join_string
+    return save_string
