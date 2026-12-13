@@ -69,7 +69,7 @@ def parse_args():
             continue
         # validate non int type columns.
         # if col_type is "text" or "list" only 1 cli flag can be used
-        sql_type = get_type(col)
+        sql_type = get_type(col_type)
         if (sql_type in ("text", "list")) and len(values) > 1:
             logger.error(f"--{col} takes one query; combine terms with AND / OR. type({sql_type}")
             sys.exit(1)

@@ -110,3 +110,21 @@ class Parser:
         # mark current token as a term. remove double quotes from token
         return ("TERM", tok.strip('"'))
 
+# process the parsed node from Parser.parse() into a valid sql query for DuckDB
+def to_sql(node, make_leaf):
+    # make leaf is the lambda function that generates the
+    #Turn the tree into (sql, params). make_leaf(term) -> (sql, params)
+    kind = node[0]
+    # base case. only search term, so build its sql query and return
+    if kind == "TERM":
+        return make_leaf(node[1])
+    # if node has a NOT operator, call to_sql on the right chunk of NOT
+    if kind == "NOT":
+        sql, params = to_sql(node[1], make_leaf)
+        return f"(NOT {sql})", params
+
+    # process left and right nodes into sql queries
+    left_sql, left_params = to_sql(node[1], make_leaf)
+    right_sql, right_params = to_sql(node[2], make_leaf)
+    # params stay in left-to-right order, matching the ? placeholders
+    return f"({left_sql} {kind} {right_sql})", left_params + right_params

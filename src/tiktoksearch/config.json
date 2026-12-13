@@ -4,7 +4,7 @@
   "output_columns": ["video_id"],
   "start_month": "2018-07",
   "months": 3,
-  "limit": 1000000,
+  "limit": 10000,
   "output_type": "parquet",
   "compression_level": 9,
   "default_columns": ["video_id", "posted_at", "country", "language", "type", "duration_ms", "image_count", "width", "height", "caption", "hashtags", "hashtag_ids", "mentions", "on_screen_text", "sound_id", "is_ad", "branded_content", "product_id", "is_shop_video", "seller_id", "is_ai_generated", "not_recommended_for_fyp", "sound_muted", "views", "likes", "comments", "shares", "saves", "downloads", "engagement_rate", "stats_updated_at"]

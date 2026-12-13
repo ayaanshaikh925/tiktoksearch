@@ -12,6 +12,12 @@ logger = logging.getLogger(__name__)
 log_level = logging.ERROR
 
 if __name__ == '__main__':
+    # create cache, output, and logs folders if it doesn't exist.
+    # Files are written to cache folder during runtime if file size <= max_bytes
+    # by default, max_bytes is 500 MB
+    CACHE_DIR.mkdir(exist_ok=True)
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    LOGS_DIR.mkdir(exist_ok=True)
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s - %(levelname)s - %(message)s",
@@ -24,12 +30,6 @@ if __name__ == '__main__':
 
     args, keywords = parse_args()
     check_columns()
-    # create cache, output, and logs folders if it doesn't exist.
-    # Files are written to cache folder during runtime if file size <= max_bytes
-    # by default, max_bytes is 500 MB
-    CACHE_DIR.mkdir(exist_ok=True)
-    OUTPUT_DIR.mkdir(exist_ok=True)
-    LOGS_DIR.mkdir(exist_ok=True)
 
     fs = get_hf_system()
     schema_validation()

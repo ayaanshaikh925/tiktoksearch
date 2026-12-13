@@ -8,8 +8,8 @@ import os
 from hf_validation import save_columns
 from utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, remove_redundant_cache
 from constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN
-from input_validation import config, output_columns
-from boolean_search import tokenize, Parser #,to_sql
+from input_validation import config
+from boolean_search import tokenize, Parser ,to_sql
 column_types = get_column_schema()
 
 def build_filtered_table(hf_path: str):
@@ -96,6 +96,19 @@ def build_sql_filter_condition(column:str, values:list):
     # text and list type have boolean query that needs to be parsed
     if kind in ("text","list"):
         tree = Parser(tokenize(values[0])).parse()
+
+        if kind == "text":
+            # function that will be used in to_sql to make sql query for text type column
+            leaf = lambda t: (f'contains(lower("{column}"), lower(?))', [t])
+        else:
+            # get the type of the list. required so that a single search term does not get converted into a list
+            # e.g. --hashtags fyp will be cast into type VARCHAR[]
+            elem = col_type[:-2] # removes [] from col_type
+            # function that will be used in to_sql to make sql query for list type column
+            leaf = lambda t: (f'list_contains("{column}", CAST(? AS {elem}))', [t])
+
+        # convert tree into sql query and return
+        return to_sql(tree, leaf)
 
 
     # user could pass 2 values for a column views >= 1000, <=5000.

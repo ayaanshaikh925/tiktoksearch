@@ -90,7 +90,7 @@ def resolve_output_path(name, output_type):
 def remove_redundant_cache(file_path, new_path, new_columns):
     file_name = Path(file_path).stem
     new_columns = set(new_columns)
-    for old in CACHE_DIR.glob(f"{file_name}__*.parquet"):
+    for old in CACHE_DIR.glob(f"{file_name}*.parquet"):
         if old == Path(new_path):
             # skip over the newly written file. only checking older cached parquets
             continue
@@ -106,6 +106,7 @@ def get_months(files, start_month, months):
         if Path(file).stem == start_month:
             # return the sublist of months [start_month:start_month+months]
             return files[i:i+months]
-    # if no month found, return default slice + months
-    default_start = config.get("start_month", "2018-01")
-    return files[default_start, default_start+months]
+    # invalid start month, raise error
+    raise SystemExit(
+        f"Invalid start month: {start_month}. Choose a start month between {Path(files[0])} and {Path(files[-1])}"
+    )
