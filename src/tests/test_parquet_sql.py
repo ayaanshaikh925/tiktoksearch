@@ -1,0 +1,103 @@
+import pyarrow as pa
+import pyarrow.csv as csv
+import pyarrow.parquet as pq
+import pytest
+import zstandard as zstd
+
+import parquet_sql
+import utils
+from parquet_sql import get_parquet_file, save_arrow_table_to_disk, search_tables
+
+
+def ids(source, keywords, is_filtered=True, limit=None):
+    table = search_tables(source, is_filtered, keywords, ["video_id"], limit)
+    return sorted(table["video_id"].to_pylist())
+
+
+@pytest.mark.parametrize("keywords, expected", [
+    ({"caption": ["python"]}, [1]),                  # ignores case
+    ({"caption": ["python OR java"]}, [1, 2]),
+    ({"caption": ["NOT python"]}, [2, 3, 4]),
+    ({"hashtags": ["python"]}, [1, 4]),
+    ({"hashtags": ["Python"]}, []),                  # case-sensitive
+    ({"hashtags": ["pyth"]}, []),                    # whole items only
+    ({"views": [">=100", "<=5000"]}, [2]),
+    ({"views": ["50"]}, [1]),                        # no operator means =
+    ({"caption": ["cat"], "views": [">10"]}, [3]),   # both must match
+])
+def test_search(posts, keywords, expected):
+    assert ids(posts, keywords) == expected
+
+
+def test_unfiltered_file_skips_empty_captions(posts_file):
+    assert ids(posts_file, {"hashtags": ["python"]}, is_filtered=False) == [1]
+
+
+def test_limit(posts):
+    assert len(ids(posts, {}, limit=2)) == 2
+
+
+def test_search_term_cannot_inject_sql(posts):
+    assert ids(posts, {"caption": ["'; DROP"]}) == []
+
+
+@pytest.fixture
+def fake_download(monkeypatch):
+    """Replace the slow Hugging Face download and count how often it happens."""
+    calls = []
+
+    def build(path):
+        calls.append(path)
+        return pa.table({c: pa.array([], pa.string()) for c in parquet_sql.save_columns})
+
+    monkeypatch.setattr(parquet_sql, "build_filtered_table", build)
+    return calls
+
+
+def test_second_search_uses_the_cache(fake_download):
+    sizes = {}
+    get_parquet_file("repo/2020-01.parquet", {"caption": ["a"]}, sizes)
+    source, is_filtered = get_parquet_file("repo/2020-01.parquet", {"caption": ["a"]}, sizes)
+    assert len(fake_download) == 1
+    assert source.endswith("2020-01__caption_hashtags_video_id.parquet")
+    assert is_filtered
+
+
+def test_cache_is_reused_when_all_columns_are_cached(fake_download, monkeypatch):
+    # fails until bug 2 is fixed in find_compatible_cache
+    everything = list(utils.get_column_schema())
+    monkeypatch.setattr(parquet_sql, "save_columns", everything)
+    monkeypatch.setattr("input_validation.save_columns", everything)
+    sizes = {}
+    get_parquet_file("repo/2020-01.parquet", {}, sizes)
+    get_parquet_file("repo/2020-01.parquet", {}, sizes)
+    assert len(fake_download) == 1
+
+
+def test_uncached_search_column_reads_remote(fake_download):
+    result = get_parquet_file("repo/2020-01.parquet", {"views": [">1"]}, {})
+    assert result == ("hf://repo/2020-01.parquet", False)
+    assert fake_download == []
+
+
+def test_file_too_big_is_not_saved(fake_download, monkeypatch):
+    monkeypatch.setattr(parquet_sql, "config", {"max_local_parquet_byte_size": 1})
+    get_parquet_file("repo/2020-01.parquet", {}, {})
+    assert list(utils.CACHE_DIR.iterdir()) == []
+
+
+def test_leftover_tmp_file_reads_remote(fake_download):
+    (utils.CACHE_DIR / "2020-01__caption.tmp").touch()
+    assert get_parquet_file("repo/2020-01.parquet", {}, {})[1] is False
+
+
+@pytest.mark.parametrize("output_type", ["parquet", "csv"])
+def test_save_results(tmp_path, posts, output_type):
+    path = tmp_path / "out"
+    save_arrow_table_to_disk(posts.select(["video_id"]), path, output_type)
+    if output_type == "parquet":
+        saved = pq.read_table(path)
+    else:
+        with open(path, "rb") as f, zstd.ZstdDecompressor().stream_reader(f) as data:
+            saved = csv.read_csv(data)
+    assert saved["video_id"].to_pylist() == [1, 2, 3, 4]

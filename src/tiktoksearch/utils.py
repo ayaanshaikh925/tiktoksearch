@@ -51,7 +51,7 @@ def get_parquet_name(file_path):
 def find_compatible_cache(file_path, needed_columns):
     file_name = Path(file_path).stem
     matches = []
-    for file in CACHE_DIR.glob(f"{file_name}__*.parquet"):
+    for file in CACHE_DIR.glob(f"{file_name}*.parquet"):
         # column names of current parquet file in cache that matches file_path's month
         columns = set(pq.read_schema(file).names)
         #check if current parquet file is a superset of the file we need
@@ -90,7 +90,7 @@ def resolve_output_path(name, output_type):
 def remove_redundant_cache(file_path, new_path, new_columns):
     file_name = Path(file_path).stem
     new_columns = set(new_columns)
-    for old in CACHE_DIR.glob(f"{file_name}*.parquet"):
+    for old in CACHE_DIR.glob(f"{file_name}__*.parquet"):
         if old == Path(new_path):
             # skip over the newly written file. only checking older cached parquets
             continue
