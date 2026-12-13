@@ -1,48 +1,97 @@
+import argparse
 import sys
-from utils import get_column_schema, load_json
+from utils import get_column_schema, load_json, get_type
 from constants import *
+import logging
 
+logger = logging.getLogger(__name__)
 #only user defined columns are saved to save space, by default all columns are saved
 column_types = get_column_schema()
+# load config and parquet file size values
+#default max local parquet file is 500 MB
 config = load_json(CONFIG_PATH)
+parquet_sizes = load_json(SIZES_PATH)
 save_columns:list = config.get("cached_columns", config["default_columns"])
 output_columns:dict= config.get("output_columns", save_columns)
 
-def validate_arg_count():
-    # arguments have to come in pairs
-    if (len(sys.argv) - 1) % 2 != 0:
-        sys.exit("Each column needs a value. Usage: python main.py column value [column value ...] \n Exiting...")
+# validate  YYYY-MM is in correct from
+def month_type(s):
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", s):
+        raise argparse.ArgumentTypeError(f"'{s}' is not a month in YYYY-MM form")
+    return s
 
-def validate_args():
-    # check that passed columns are valid columns in parquet file.
-    for i in range(1,len(sys.argv), 2):
-        if sys.argv[i] not in column_types:
-            print(f"Invalid Column: {sys.argv[i]}")
-            sys.exit()
-
-def validate_arg_values():
-    for i in range(2,len(sys.argv), 2):
-        # make sure that filter keyword is not a column value
-        if sys.argv[i] in column_types:
-            print(f"Invalid args values: {sys.argv[i]}")
-            sys.exit()
+# validate that int is positive
+def positive_int(s):
+    n = int(s)  # int("abc") raises ValueError, which argparse reports for us
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return n
 
 def parse_args():
-    keywords = {}
-    for i in range(1,len(sys.argv), 2):
-            keywords[sys.argv[i]] = sys.argv[i+1].split(",")
-    return keywords
+    parser =  argparse.ArgumentParser(
+        description="Search TikTok post metadata",
+        epilog='Example: python main.py --caption "programming AND (python OR java)" --views ">=1000"',
+        allow_abbrev=False
+    )
+    # create flag for every column in schema.json
+    for col, col_type in column_types.items():
+        parser.add_argument(
+            f"--{col}",
+            action="append",
+            metavar="QUERY", # will use col as placeholder for help string
+            help=f"Filter for column: {col}. (type {col_type})"
+        )
+    # additional cli arguments
+    parser.add_argument("--start", type=month_type, metavar="YYYY-MM",
+                        default=config.get("start_month", "2014-07"),
+                        help="First month to search. Default 2014-07.")
+    parser.add_argument("--months", type=positive_int,
+                        default=config.get("months", 3),
+                        help="Number of months to search. Default 3.")
+    # nargs + allows user to pass multiple columns e.g. --select video_id caption
+    parser.add_argument("--select", nargs="+", metavar="COLUMN",
+                        default=output_columns,
+                        help="Columns to save. Must be cached columns.")
+    parser.add_argument("--limit", type=positive_int,
+                        default=config.get("limit", 10000),
+                        help="Maximum rows to save. Default 10,000.")
+    parser.add_argument("--output", help="Output file name (no folders).")
+    parser.add_argument("--output_type", choices=["parquet", "csv"],
+                        default=config.get("output_type", "parquet"),
+                        help="Output file type. Default parquet.")
 
+    # parse args
+    args = parser.parse_args()
+    keywords = {}
+    for col, col_type in column_types.items():
+        values = getattr(args, col)
+        if values is None: # if col has no passed args
+            continue
+        # validate non int type columns.
+        # if col_type is "text" or "list" only 1 cli flag can be used
+        sql_type = get_type(col)
+        if (sql_type in ("text", "list")) and len(values) > 1:
+            logger.error(f"--{col} takes one query; combine terms with AND / OR. type({sql_type}")
+            sys.exit(1)
+        keywords[col] = values
+
+    #check for unknown cols in "select" argument
+    unknown = [c for c in args.select if c not in column_types]
+    if unknown:
+        parser.error(f"--select: unknown column(s) {unknown}")
+    not_cached = [c for c in args.select if c not in save_columns]
+    if not_cached:
+        parser.error(f"--select: {not_cached} are not in cached_columns in config.json")
+
+    return args, keywords
+
+# validate column spelling
 def check_columns():
     for c in save_columns:
         if not re.fullmatch(r"\w+", c):
-            sys.exit("invalid save column spelling or format in config file \n Exiting...")
+            logger.error("invalid save column spelling or format in config file \n Exiting...")
+            sys.exit(1)
     for c in output_columns:
         if not re.fullmatch(r"\w+", c):
-            sys.exit("invalid save column spelling or format in config file \n Exiting...")
-
-def input_validation():
-    validate_arg_count()
-    validate_args()
-    validate_arg_values()
-    check_columns()
+            logger.error("invalid save column spelling or format in config file \n Exiting...")
+            sys.exit(1)

@@ -1,7 +1,8 @@
 import json
+import re
 import pyarrow.parquet as pq
 from pathlib import Path
-from constants import SCHEMA_PATH, CACHE_DIR
+from constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR
 
 def load_json(path: Path):
     if path.exists():
@@ -68,9 +69,22 @@ def find_compatible_cache(file_path, needed_columns):
 def parquet_save_name(keywords:dict, start_month, end_month):
     save_string = f"{start_month}__{end_month}_"
     for column, search_terms in keywords.items():
-        join_string = f"{column}_" + "_".join(search_terms)
-        save_string += join_string
-    return save_string
+        save_string += f"{column}_" + "_".join(search_terms)
+    # replaces unsafe characters in filename.
+    save_string = re.sub(r"[^\w\-]+", "_", save_string)
+    # keep file under os filename char length limit
+    return save_string[:150]
+
+# make sure correct output file has correct suffix.
+def resolve_output_path(name, output_type):
+    name = Path(name).stem
+    suffix = ".parquet" if output_type == "parquet" else ".csv.zst"
+    # drops any folders, so "../../x" can't escape OUTPUT_DIR
+    name = Path(name).name
+    for s in (".parquet", ".csv.zst"):
+        if name.endswith(s):
+            name = name[: -len(s)]
+    return OUTPUT_DIR / f"{name}{suffix}"
 
 # delete cached files that are contained in newly written cache file.
 def remove_redundant_cache(file_path, new_path, new_columns):
@@ -84,3 +98,14 @@ def remove_redundant_cache(file_path, new_path, new_columns):
         if old_columns <= new_columns:
             # delete parquet that are subset of parquet stored at new_path
             old.unlink()
+
+def get_months(files, start_month, months):
+    from input_validation import config
+    # search through files list and find the start file name
+    for i,file in enumerate(files):
+        if Path(file).stem == start_month:
+            # return the sublist of months [start_month:start_month+months]
+            return files[i:i+months]
+    # if no month found, return default slice + months
+    default_start = config.get("start_month", "2018-01")
+    return files[default_start, default_start+months]

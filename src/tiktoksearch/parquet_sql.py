@@ -9,7 +9,7 @@ from hf_validation import save_columns
 from utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, remove_redundant_cache
 from constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN
 from input_validation import config, output_columns
-
+from boolean_search import tokenize, Parser #,to_sql
 column_types = get_column_schema()
 
 def build_filtered_table(hf_path: str):
@@ -90,15 +90,13 @@ def build_sql_filter_condition(column:str, values:list):
     # return (sql_query, params) for duckdb sql
     col_type = column_types[column]
 
+    kind = get_type(col_type)
     # build a query when col_type == 'text'
-    if get_type(col_type) == "text":
-        query = " AND ".join([f'contains(lower("{column}"), lower(?))'] * len(values))
-        return f"({query})", values
 
-    # build a query when col_type == 'list'
-    if get_type(col_type) == "list":
-        # use CAST to turn "123" into int:123 for hashtag id search, keeps value as string for regular hashtags.
-        return f'list_has_any("{column}", CAST(? AS {col_type}))', [values]
+    # text and list type have boolean query that needs to be parsed
+    if kind in ("text","list"):
+        tree = Parser(tokenize(values[0])).parse()
+
 
     # user could pass 2 values for a column views >= 1000, <=5000.
     # build a query for col_type == 'number'
@@ -113,7 +111,7 @@ def build_sql_filter_condition(column:str, values:list):
     return f"(" + " AND ". join(parts) + ")", params
 
 
-def search_tables(source, is_filtered, keywords):
+def search_tables(source, is_filtered, keywords, select, limit=None):
     conditions = []
     params = []
     #get all conditions to pass into sql query
@@ -127,7 +125,9 @@ def search_tables(source, is_filtered, keywords):
         conditions.insert(0, "caption != '' AND len(hashtags) > 0" )
 
     where = " AND ".join(conditions) if conditions else "true"
-    cols = ", ".join(output_columns)
+    cols = ", ".join(f'"{c}"' for c in select)
+    # limits the number of matching queries found
+    limit_clause = f"LIMIT {int(limit)}" if limit is not None else ""
     con = duckdb.connect()
 
     #check passed source type
@@ -144,16 +144,18 @@ def search_tables(source, is_filtered, keywords):
         SELECT {cols}
         FROM {from_clause}
         WHERE {where}
+        {limit_clause}
     """
     return con.sql(query, params=params).to_arrow_table()
 
-def save_arrow_table_to_disk(table:pa.Table,save_path):
-    # user
-    output_type = config.get("output_type")
+
+def save_arrow_table_to_disk(table:pa.Table,save_path, output_type):
+    # get zstd compression level from config, default is level 9/22
+    level = config.get("compression_level",9)
     if output_type == "parquet":
-        pq.write_table(table, f"{save_path}.parquet", compression="zstd", compression_level=config.get("compression_level",9))
-    if output_type == "csv":
-        cctx = zstd.ZstdCompressor(level=config.get("compression_level",9))
+        pq.write_table(table, f"{save_path}", compression="zstd", compression_level=level)
+    else:
+        cctx = zstd.ZstdCompressor(level=level)
         with open(save_path, "wb") as f:
             with cctx.stream_writer(f) as out:
                 csv.write_csv(table, out)
