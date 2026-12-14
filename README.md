@@ -1,4 +1,4 @@
-# TikTok Metadata Search
+# TikTok Search
 
 A command-line tool that searches the [datasocial/tiktok-5.6B-videos](https://huggingface.co/datasets/datasocial/tiktok-5.6B-videos) dataset on Hugging Face without downloading the whole thing. The dataset holds metadata (captions, hashtags, view counts, and so on) for billions of TikTok posts, stored as one [Parquet](https://parquet.apache.org/) file per month.
 
