@@ -2,8 +2,8 @@ from huggingface_hub import HfFileSystem
 from huggingface_hub.errors import HfHubHTTPError
 import sys
 import logging
-from constants import repo_path
-from input_validation import save_columns
+from .constants import repo_path
+from .input_validation import save_columns
 import pyarrow.parquet as pq
 
 logger = logging.getLogger(__name__)

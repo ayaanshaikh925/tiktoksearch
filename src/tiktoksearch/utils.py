@@ -37,7 +37,7 @@ def check_for_temp_file(file_path: Path):
 #build parquet file name, needs to be rebuilt for different column save selections
 def get_parquet_name(file_path):
     # import in function to avoid circular import
-    from input_validation import save_columns, config
+    from .input_validation import save_columns, config
     cols = ""
     file_name = Path(file_path).stem
     if save_columns != config.get("default_columns"):

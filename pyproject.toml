@@ -13,7 +13,6 @@ dependencies = [
     "zstandard",
     "tqdm",
     "numpy",
-    "sentence-transformers>=6.3.0",
 ]
 
 [project.optional-dependencies]

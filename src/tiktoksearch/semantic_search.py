@@ -2,11 +2,8 @@ from functools import lru_cache
 import re
 import numpy as np
 import pyarrow as pa
-from sentence_transformers import SentenceTransformer
+
 from .constants import DEFAULT_MODEL
-
-model = SentenceTransformer(DEFAULT_MODEL)
-
 
 # cache the model load for query embedding after embedding arrow table
 @lru_cache(1)
