@@ -2,7 +2,8 @@ import json
 import re
 import pyarrow.parquet as pq
 from pathlib import Path
-from constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR
+
+from .constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR
 
 def load_json(path: Path):
     if path.exists():
@@ -69,7 +70,7 @@ def find_compatible_cache(file_path, needed_columns):
 def parquet_save_name(keywords:dict, start_month, end_month):
     save_string = f"{start_month}__{end_month}_"
     for column, search_terms in keywords.items():
-        save_string += f"{column}_" + "_".join(search_terms)
+        save_string += f"{column}_" + "_".join(search_terms) + "_"
     # replaces unsafe characters in filename.
     save_string = re.sub(r"[^\w\-]+", "_", save_string)
     # keep file under os filename char length limit

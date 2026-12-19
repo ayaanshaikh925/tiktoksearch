@@ -1,8 +1,11 @@
 import argparse
 import sys
-from utils import get_column_schema, load_json, get_type
-from constants import *
 import logging
+import importlib.util
+
+from .utils import get_column_schema, load_json, get_type
+from .constants import *
+
 
 logger = logging.getLogger(__name__)
 #only user defined columns are saved to save space, by default all columns are saved
@@ -59,7 +62,14 @@ def parse_args():
     parser.add_argument("--output_type", choices=["parquet", "csv"],
                         default=config.get("output_type", "parquet"),
                         help="Output file type. Default parquet.")
-
+    # semantic ranking, runs on the rows that survive the filters above
+    parser.add_argument("--semantic_query", action="store_true",
+                        help="Rank the filtered rows by meaning.")
+    parser.add_argument("--query", help="Text to search for by meaning.")
+    parser.add_argument("--top", type=positive_int, default=10,
+                        help="Number of ranked rows to save. Default 10.")
+    parser.add_argument("--model", default=config.get("embedding_model", DEFAULT_MODEL),
+                        help=f"Hugging Face embedding model. Default {DEFAULT_MODEL}.")
     # parse args
     args = parser.parse_args()
     keywords = {}
@@ -83,6 +93,17 @@ def parse_args():
     if not_cached:
         parser.error(f"--select: {not_cached} are not in cached_columns in config.json")
 
+    # fail now, not after minutes of filtering
+    if args.semantic_query:
+        if not args.query or not args.query.strip():
+            parser.error("--semantic_query needs --query \"some text\"")
+        missing = [c for c in ("caption", "hashtags") if c not in args.select]
+        if missing:
+            parser.error(f"--semantic_query needs {missing} in --select")
+        if importlib.util.find_spec("sentence_transformers") is None:
+            parser.error('semantic search is not installed: pip install -e ".[semantic]"')
+    elif args.query:
+        parser.error("--query only works together with --semantic_query")
     return args, keywords
 
 # validate column spelling

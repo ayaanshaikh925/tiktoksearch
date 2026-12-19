@@ -12,3 +12,5 @@ OPERATOR_PATTERN = re.compile(r"^(>=|<=|!=|>|<|=)?\s*(.+)$")
 COLUMN_CAPTION = f"caption != '' AND len(hashtags) > 0"
 repo_path = "datasets/datasocial/tiktok-5.6B-videos"
 folder = "datasets/datasocial/tiktok-5.6B-videos/data"
+TIKTOK_URL = "https://tiktok.com/share/video/"
+DEFAULT_MODEL = "Qwen/Qwen3-Embedding-4B"

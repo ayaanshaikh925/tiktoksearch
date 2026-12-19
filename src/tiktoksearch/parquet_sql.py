@@ -5,11 +5,12 @@ import pyarrow.parquet as pq
 import pyarrow.csv as csv
 import pyarrow as pa
 import os
-from hf_validation import save_columns
-from utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, remove_redundant_cache
-from constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN
-from input_validation import config
-from boolean_search import tokenize, Parser ,to_sql
+
+from .hf_validation import save_columns
+from .utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, remove_redundant_cache
+from .constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN
+from .input_validation import config
+from .boolean_search import tokenize, Parser ,to_sql
 column_types = get_column_schema()
 
 def build_filtered_table(hf_path: str):
@@ -97,7 +98,10 @@ def build_sql_filter_condition(column:str, values:list):
     if kind in ("text","list"):
         tree = Parser(tokenize(values[0])).parse()
 
-        if kind == "text":
+        if column in ("language", "country"):
+            # value for language or country must match exactly
+            leaf = lambda t: (f'lower("{column}") = lower(?)', [t])
+        elif kind == "text":
             # function that will be used in to_sql to make sql query for text type column
             leaf = lambda t: (f'contains(lower("{column}"), lower(?))', [t])
         else:
