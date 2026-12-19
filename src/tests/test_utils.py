@@ -2,7 +2,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-import utils
+from tiktoksearch import utils
 
 
 def cache_file(name, columns):

@@ -3,8 +3,7 @@ import sys
 
 import pytest
 
-import input_validation
-from input_validation import month_type, parse_args, positive_int
+from tiktoksearch.input_validation import month_type, parse_args, positive_int
 
 
 def run(monkeypatch, *flags):

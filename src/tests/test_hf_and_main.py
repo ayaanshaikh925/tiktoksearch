@@ -5,9 +5,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-import constants
-import hf_validation
-import parquet_sql
+from tiktoksearch import constants
+from tiktoksearch import hf_validation
+from tiktoksearch import parquet_sql
 
 
 class FakeFS:

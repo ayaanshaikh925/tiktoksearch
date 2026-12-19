@@ -6,12 +6,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-# let the tests import your modules the same way main.py does
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tiktoksearch"))
-
-import input_validation
-import parquet_sql
-import utils
+from tiktoksearch import input_validation
+from tiktoksearch import parquet_sql
+from tiktoksearch import utils
 
 COLUMNS = ["hashtags", "caption", "video_id"]
 

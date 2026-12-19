@@ -4,9 +4,9 @@ import pyarrow.parquet as pq
 import pytest
 import zstandard as zstd
 
-import parquet_sql
-import utils
-from parquet_sql import get_parquet_file, save_arrow_table_to_disk, search_tables
+from tiktoksearch import parquet_sql
+from tiktoksearch import utils
+from tiktoksearch.parquet_sql import get_parquet_file, save_arrow_table_to_disk, search_tables
 
 
 def ids(source, keywords, is_filtered=True, limit=None):

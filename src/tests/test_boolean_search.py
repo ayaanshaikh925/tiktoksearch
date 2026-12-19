@@ -1,6 +1,6 @@
 import pytest
 
-from boolean_search import Parser, to_sql, tokenize
+from tiktoksearch.boolean_search import Parser, to_sql, tokenize
 
 
 def parse(query):

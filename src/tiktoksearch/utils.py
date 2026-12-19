@@ -101,7 +101,6 @@ def remove_redundant_cache(file_path, new_path, new_columns):
             old.unlink()
 
 def get_months(files, start_month, months):
-    from input_validation import config
     # search through files list and find the start file name
     for i,file in enumerate(files):
         if Path(file).stem == start_month:
