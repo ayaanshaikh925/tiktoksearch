@@ -3,12 +3,12 @@ import sys
 
 import pytest
 
-from tiktoksearch.input_validation import month_type, parse_args, positive_int
+from tiktoksearch import input_validation
 
 
 def run(monkeypatch, *flags):
     monkeypatch.setattr(sys, "argv", ["main.py", *flags])
-    return parse_args()
+    return input_validation.parse_args()
 
 
 def test_defaults_come_from_config(monkeypatch):
@@ -40,10 +40,10 @@ def test_bad_arguments_exit(monkeypatch, flags):
 
 
 def test_month_and_int_types():
-    assert month_type("2020-12") == "2020-12"
-    assert positive_int("3") == 3
+    assert input_validation.month_type("2020-12") == "2020-12"
+    assert input_validation.positive_int("3") == 3
     with pytest.raises(argparse.ArgumentTypeError):
-        month_type("2020-1")
+        input_validation.month_type("2020-1")
 
 
 def test_check_columns_rejects_bad_names(monkeypatch):

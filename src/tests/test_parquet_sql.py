@@ -67,7 +67,7 @@ def test_cache_is_reused_when_all_columns_are_cached(fake_download, monkeypatch)
     # fails until bug 2 is fixed in find_compatible_cache
     everything = list(utils.get_column_schema())
     monkeypatch.setattr(parquet_sql, "save_columns", everything)
-    monkeypatch.setattr("input_validation.save_columns", everything)
+    monkeypatch.setattr("tiktoksearch.input_validation.save_columns", everything)
     sizes = {}
     get_parquet_file("repo/2020-01.parquet", {}, sizes)
     get_parquet_file("repo/2020-01.parquet", {}, sizes)
