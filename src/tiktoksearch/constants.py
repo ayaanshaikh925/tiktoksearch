@@ -8,6 +8,7 @@ OUTPUT_DIR = ROOT_DIR / "output"
 LOGS_DIR = ROOT_DIR / "logs"
 SIZES_PATH = Path(__file__).parent / "parquet_sizes.json"
 CONFIG_PATH = Path(__file__).parent / "config.json"
+SETTINGS_PATH = Path(__file__).parent / "settings.toml"
 OPERATOR_PATTERN = re.compile(r"^(>=|<=|!=|>|<|=)?\s*(.+)$")
 COLUMN_CAPTION = f"caption != '' AND len(hashtags) > 0"
 repo_path = "datasets/datasocial/tiktok-5.6B-videos"

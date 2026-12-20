@@ -1,0 +1,208 @@
+# settings.toml: TikTok Search
+#
+# Every command-line flag and every config.json key in one file.
+#
+# Mapping from the old sources:
+#   config.json "start_month"     -> [search] start      (--start)
+#   config.json "months"          -> [search] months     (--months)
+#   config.json "limit"           -> [search] limit      (--limit)
+#   config.json "output_type"     -> [search] output_type (--output_type)
+#   config.json "output_columns"  -> [search] select     (--select)
+#   config.json "embedding_model" -> [semantic] model    (--model)
+#   everything else in config.json lives under [cache], [compression] or [schema]
+#
+# Values here are defaults. A flag passed on the command line should override
+# the matching value in this file.
+
+# ---------------------------------------------------------------------------
+# Search window and output   (CLI: --start --months --limit --select --output
+#                                  --output_type)
+# ---------------------------------------------------------------------------
+[search]
+start = "2018-07"            # --start YYYY-MM. First monthly file to search.
+months = 1                  # --months N. Number of monthly files to search (>= 1).
+limit = 1000               # --limit N. Maximum rows to save (>= 1).
+select = ["hashtags", "caption", "video_id", "language"]
+                              # --select COL ... Columns to save. Must be listed in
+                              # [cache] cached_columns. (config.json: output_columns)
+output = ""                   # --output NAME. File name only, no folders. Empty = auto-generated
+                              # from the months and the query.
+output_type = "parquet"        # --output_type. "parquet" or "csv" (csv is saved as .csv.zst).
+
+# ---------------------------------------------------------------------------
+# Local cache   (config.json only, no CLI flag)
+# ---------------------------------------------------------------------------
+[cache]
+# Largest cache file to save per month, in bytes. (1536870912 = 1.5 GiB)
+# Code fallback if omitted: 524288000 (500 MiB).
+max_local_parquet_byte_size = 1536870912
+# Columns stored in the local cache. If omitted, all columns are cached.
+cached_columns = ["hashtags", "caption", "video_id", "language"]
+
+# ---------------------------------------------------------------------------
+# Compression   (config.json only, no CLI flag)
+# ---------------------------------------------------------------------------
+[compression]
+# Zstandard level for cache and output files. Code fallback if omitted: 9.
+compression_level = 9
+
+# ---------------------------------------------------------------------------
+# Semantic ranking   (CLI: --semantic_query --query --top --model)
+# Runs on the rows that survive the filters. Needs: pip install -e ".[semantic]"
+# ---------------------------------------------------------------------------
+[semantic]
+semantic_query = false        # --semantic_query. true = rank filtered rows by meaning.
+                              # Requires "caption" and "hashtags" in [search] select.
+query = ""                    # --query "text". Required when semantic_query is true;
+                              # an error if set while semantic_query is false.
+top = 10                      # --top N. Number of ranked rows to save (>= 1).
+model = "Qwen/Qwen3-Embedding-4B"   # --model. Hugging Face embedding model.
+                              # (config.json: embedding_model; built-in default shown)
+
+# ---------------------------------------------------------------------------
+# Column filters   (CLI: one --<column> flag per column in schema.json)
+#
+# A post must match ALL filters that are set. Empty value = no filter.
+#
+# text / list columns : ONE query string. Operators AND, OR, NOT (uppercase),
+#                       parentheses, and "quoted phrases". Terms with no operator
+#                       are ANDed. Text columns match substrings, case-insensitive.
+#                       List columns match whole items, case-sensitive.
+# number / time columns: an ARRAY of conditions, all of which must hold. Each is
+#                       an operator (=, !=, >, >=, <, <=) plus a value; no operator
+#                       means "=". On the CLI you repeat the flag to do the same.
+#
+# Note: posts with an empty caption or no hashtags are always excluded.
+# ---------------------------------------------------------------------------
+[filters]
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+video_id = []
+
+# TIMESTAMP WITH TIME ZONE (time), e.g. [">=2020-01-15"]
+posted_at = []
+
+# VARCHAR (text), e.g. "programming AND (python OR java)"
+country = ""
+
+# VARCHAR (text), e.g. "programming AND (python OR java)"
+language = ""
+
+# VARCHAR (text), e.g. "programming AND (python OR java)"
+type = ""
+
+# UINTEGER (number), e.g. [">=10000", "<=50000"]
+duration_ms = []
+
+# UTINYINT (number), e.g. [">=10000", "<=50000"]
+image_count = []
+
+# USMALLINT (number), e.g. [">=10000", "<=50000"]
+width = []
+
+# USMALLINT (number), e.g. [">=10000", "<=50000"]
+height = []
+
+# VARCHAR (text), e.g. "programming AND (python OR java)"
+caption = ""
+
+# VARCHAR[] (list), e.g. "cat AND NOT dog"
+hashtags = ""
+
+# UBIGINT[] (list), e.g. "cat AND NOT dog"
+hashtag_ids = ""
+
+# UBIGINT[] (list), e.g. "cat AND NOT dog"
+mentions = ""
+
+# VARCHAR[] (list), e.g. "cat AND NOT dog"
+on_screen_text = ""
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+sound_id = []
+
+# UTINYINT (number), e.g. [">=10000", "<=50000"]
+is_ad = []
+
+# VARCHAR (text), e.g. "programming AND (python OR java)"
+branded_content = ""
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+product_id = []
+
+# UTINYINT (number), e.g. [">=10000", "<=50000"]
+is_shop_video = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+seller_id = []
+
+# UTINYINT (number), e.g. [">=10000", "<=50000"]
+is_ai_generated = []
+
+# UTINYINT (number), e.g. [">=10000", "<=50000"]
+not_recommended_for_fyp = []
+
+# UTINYINT (number), e.g. [">=10000", "<=50000"]
+sound_muted = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+views = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+likes = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+comments = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+shares = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+saves = []
+
+# UBIGINT (number), e.g. [">=10000", "<=50000"]
+downloads = []
+
+# FLOAT (number), e.g. [">=10000", "<=50000"]
+engagement_rate = []
+
+# TIMESTAMP WITH TIME ZONE (time), e.g. [">=2020-01-15"]
+stats_updated_at = []
+
+# ---------------------------------------------------------------------------
+# Dataset column list   (config.json: default_columns; normally left unchanged)
+# ---------------------------------------------------------------------------
+[schema]
+default_columns = [
+    "video_id",
+    "posted_at",
+    "country",
+    "language",
+    "type",
+    "duration_ms",
+    "image_count",
+    "width",
+    "height",
+    "caption",
+    "hashtags",
+    "hashtag_ids",
+    "mentions",
+    "on_screen_text",
+    "sound_id",
+    "is_ad",
+    "branded_content",
+    "product_id",
+    "is_shop_video",
+    "seller_id",
+    "is_ai_generated",
+    "not_recommended_for_fyp",
+    "sound_muted",
+    "views",
+    "likes",
+    "comments",
+    "shares",
+    "saves",
+    "downloads",
+    "engagement_rate",
+    "stats_updated_at",
+]
