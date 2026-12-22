@@ -30,3 +30,16 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 tiktoksearch = ["*.json","*.toml"]
+
+
+# Extra download server for the GPU build of PyTorch
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true    # use this server only for packages that ask for it
+
+# Ask for it for torch, on Windows and Linux
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
+]
