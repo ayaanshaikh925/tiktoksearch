@@ -26,7 +26,7 @@ def load_model(model):
 
 def rows_to_text(table: pa.Table) -> list[str]:
     # caption contains both the caption as well as the hashtags in the hashtags list, return only the caption
-    return [(c or "").strip() for c in table["hashtags"].to_pylist()]
+    return [(c or "").strip() for c in table["caption"].to_pylist()]
 
 # save embeddings to embeddings folder. this function makes the path for a specific embedding model and month
 def embedding_save_name(model_name: str, month):
@@ -39,8 +39,8 @@ def embedding_save_name(model_name: str, month):
 # write np array to disk
 def write_np_array_to_disk(save_path, nparray):
     temp_path = save_path.with_suffix(".tmp")
-    temp_path.touch()
-    np.save(temp_path,nparray)
+    with open(temp_path, "wb") as out:
+        np.save(out,nparray)
     os.replace(temp_path,save_path)
 
 def get_embeddings(table: pa.Table, month:str, model=DEFAULT_MODEL, batch_size=32):
@@ -83,12 +83,12 @@ def get_embeddings(table: pa.Table, month:str, model=DEFAULT_MODEL, batch_size=3
         write_np_array_to_disk(ids_path, saved_ids)
         write_np_array_to_disk(vecs_path, saved_vecs)
 
-        # get the position for each video_id in saved_id nparray
-        video_id_row = {v:i for i,v in enumerate(saved_ids.tolist())}
+     # get the position for each video_id in saved_id nparray
+    video_id_row = {v:i for i,v in enumerate(saved_ids.tolist())}
 
-        # return the vectors in the order that they were given in the initial filter (video_ids nparray)
-        return saved_vecs[[video_id_row[i] for i in video_ids.tolist()]]
-        # in the format saved_vecs[1,4,2,3] which return a list using nparray as the indexes.
+     # return the vectors in the order that they were given in the initial filter (video_ids nparray)
+    return saved_vecs[[video_id_row[i] for i in video_ids.tolist()]]
+    # in the format saved_vecs[1,4,2,3] which return a list using nparray as the indexes.
 
 # searches embeddings and returns the top_k results (default 10), return as pyarrow table
 def semantic_search(table: pa.Table, doc_vecs: np.ndarray, query: str, top_k=10,model_name=DEFAULT_MODEL) -> pa.Table:
@@ -103,8 +103,9 @@ def semantic_search(table: pa.Table, doc_vecs: np.ndarray, query: str, top_k=10,
     # back to float32 for the math
     scores = doc_vecs.astype(np.float32) @ query_vec  # cosine dot product
 
+    top_k = min(top_k,len(scores)) # if the len(scores) is smaller than top_k, return only len(scores) results.
     # get the top k most similar
-    indexes = np.argpartition(scores, -top_k)[:-top_k]
+    indexes = np.argpartition(scores, -top_k)[-top_k:]
     # sort top k scores in descending order.
     best = indexes[np.argsort(scores[indexes], descending=True)]
 

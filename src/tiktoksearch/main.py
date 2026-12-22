@@ -17,10 +17,10 @@ def main():
     # create cache, output, embeddings and logs folders if it doesn't exist.
     # Files are written to cache folder during runtime if file size <= max_bytes
     # by default, max_bytes is 500 MB
-    CACHE_DIR.mkdir(exist_ok=True)
-    OUTPUT_DIR.mkdir(exist_ok=True)
-    LOGS_DIR.mkdir(exist_ok=True)
-    EMBEDDING_DIR.mkdir(exist_ok=True)
+    CACHE_DIR.mkdir(exist_ok=True,parents=True)
+    OUTPUT_DIR.mkdir(exist_ok=True,parents=True)
+    LOGS_DIR.mkdir(exist_ok=True,parents=True)
+    EMBEDDING_DIR.mkdir(exist_ok=True, parents=True)
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s - %(levelname)s - %(message)s",
