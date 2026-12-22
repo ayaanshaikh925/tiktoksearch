@@ -51,6 +51,7 @@ def parse_args():
     parser.add_argument("--months", type=positive_int,
                         default=config.get("months", 3),
                         help="Number of months to search. Default 3.")
+
     # nargs + allows user to pass multiple columns e.g. --select video_id caption
     parser.add_argument("--select", nargs="+", metavar="COLUMN",
                         default=output_columns,
@@ -62,6 +63,7 @@ def parse_args():
     parser.add_argument("--output_type", choices=["parquet", "csv"],
                         default=config.get("output_type", "parquet"),
                         help="Output file type. Default parquet.")
+
     # semantic ranking, runs on the rows that survive the filters above
     parser.add_argument("--semantic_query", action="store_true",
                         help="Rank the filtered rows by meaning.")
@@ -70,6 +72,9 @@ def parse_args():
                         help="Number of ranked rows to save. Default 10.")
     parser.add_argument("--model", default=config.get("embedding_model", DEFAULT_MODEL),
                         help=f"Hugging Face embedding model. Default {DEFAULT_MODEL}.")
+    parser.add_argument("--open", action="store_true",
+                        help="open the top semantic matches in the browser")
+
     # parse args
     args = parser.parse_args()
     keywords = {}
@@ -96,14 +101,19 @@ def parse_args():
     # fail now, not after minutes of filtering
     if args.semantic_query:
         if not args.query or not args.query.strip():
+            # check if semantic search query is missing
             parser.error("--semantic_query needs --query \"some text\"")
-        missing = [c for c in ("caption", "hashtags") if c not in args.select]
+        # check if any columns required for semantic search are missing
+        missing = [c for c in ("caption", "hashtags", "video_id") if c not in args.select]
         if missing:
             parser.error(f"--semantic_query needs {missing} in --select")
         if importlib.util.find_spec("sentence_transformers") is None:
             parser.error('semantic search is not installed: pip install -e ".[semantic]"')
     elif args.query:
         parser.error("--query only works together with --semantic_query")
+    if args.open and not args.semantic_query:
+        parser.error("--open only works together with --semantic_query")
+
     return args, keywords
 
 # validate column spelling

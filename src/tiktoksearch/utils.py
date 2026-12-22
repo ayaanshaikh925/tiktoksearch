@@ -2,8 +2,10 @@ import json
 import re
 import pyarrow.parquet as pq
 from pathlib import Path
+import webbrowser
+import time
 
-from .constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR
+from .constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR, TIKTOK_URL
 
 def load_json(path: Path):
     if path.exists():
@@ -110,3 +112,11 @@ def get_months(files, start_month, months):
     raise SystemExit(
         f"Invalid start month: {start_month}. Choose a start month between {Path(files[0])} and {Path(files[-1])}"
     )
+
+# opens all posts using a pyarrow table that contains 'video_id' column
+def open_posts(table):
+    new_table = table.to_pylist()
+    video_ids = [row["video_id"] for row in new_table]
+    for vid_id in video_ids:
+        webbrowser.open_new(f"{TIKTOK_URL}/{vid_id}")
+        time.sleep(0.5)

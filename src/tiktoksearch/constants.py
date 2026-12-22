@@ -3,7 +3,8 @@ import re
 
 SCHEMA_PATH = Path(__file__).parent / "schema.json"
 ROOT_DIR = Path(__file__).resolve().parents[2]
-CACHE_DIR = ROOT_DIR / "cache"
+CACHE_DIR = ROOT_DIR / "cache" / "filter_cache"
+EMBEDDING_DIR = ROOT_DIR / "cache" / "embedding_cache"
 OUTPUT_DIR = ROOT_DIR / "output"
 LOGS_DIR = ROOT_DIR / "logs"
 SIZES_PATH = Path(__file__).parent / "parquet_sizes.json"

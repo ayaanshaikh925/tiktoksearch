@@ -1,5 +1,6 @@
 from datetime import datetime
 from tqdm import tqdm
+import numpy as np
 import logging
 
 from .input_validation import *
@@ -13,12 +14,13 @@ logger = logging.getLogger(__name__)
 log_level = logging.ERROR
 
 def main():
-    # create cache, output, and logs folders if it doesn't exist.
+    # create cache, output, embeddings and logs folders if it doesn't exist.
     # Files are written to cache folder during runtime if file size <= max_bytes
     # by default, max_bytes is 500 MB
     CACHE_DIR.mkdir(exist_ok=True)
     OUTPUT_DIR.mkdir(exist_ok=True)
     LOGS_DIR.mkdir(exist_ok=True)
+    EMBEDDING_DIR.mkdir(exist_ok=True)
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s - %(levelname)s - %(message)s",
@@ -38,7 +40,7 @@ def main():
 
 
     files = get_months(fs.glob(f"{folder}/*.parquet"),args.start,args.months)
-    tables, total, last_month  = [], 0, args.start
+    tables, vec_parts, total, last_month  = [], [], 0, args.start
     with tqdm(range(0, len(files)), desc="Months", unit=" month") as bar:
         for i in bar:
             month = Path(files[i]).stem
@@ -50,6 +52,12 @@ def main():
             bar.set_postfix_str(f"searching {month}")
             limit_left = args.limit - total
             table = search_tables(source, is_filtered, keywords, args.select, limit=limit_left)
+
+            # if user passed semantic query and this table has records matching the keyword filer,
+            # get the current months embeddings and append to vec_parts.
+            if args.semantic_query and table.num_rows:
+                bar.set_postfix_str(f"embedding {month}") # embedding progress bar
+                vec_parts.append(get_embeddings(table, month, args.model))
             # delete unfiltered source table after we finish filtering source to save memory
             del source
             tables.append(table)
@@ -67,12 +75,17 @@ def main():
     total_time = end_time-start_time
     print(f"{new_table.num_rows} results found, total time = {total_time.total_seconds()}")
 
-    # second stage: rank the filtered rows by meaning
-    if args.semantic_query:
-        new_table = semantic_search(new_table, args.query, args.top, args.model)
+
+    if args.semantic_query and vec_parts:
+        # search the embeddings using the user's query, return top_k records.
+        new_table = semantic_search(new_table, np.vstack(vec_parts), args.query, args.top, args.model)
+        # output the semantic query
         for row in new_table.to_pylist():
             print(f"{row['score']:.3f}  {row['caption']}  {row['hashtags']}")
 
+        if args.open:
+            # open top_k posts in browser
+            open_posts(new_table)
 
     # save output
     filename = args.output or parquet_save_name(keywords, args.start, last_month)
