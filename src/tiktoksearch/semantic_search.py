@@ -6,7 +6,8 @@ import numpy as np
 import pyarrow as pa
 
 
-from .constants import DEFAULT_MODEL, EMBEDDING_DIR
+from .constants import EMBEDDING_DIR
+
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ def write_np_array_to_disk(save_path, nparray):
         np.save(out,nparray)
     os.replace(temp_path,save_path)
 
-def get_embeddings(table: pa.Table, month:str, model=DEFAULT_MODEL, batch_size=32):
+def get_embeddings(table: pa.Table, month:str, model:str, batch_size=32):
     #check to see if table has "video_id" column
     try:
         video_ids = table["video_id"].to_numpy()
@@ -91,7 +92,7 @@ def get_embeddings(table: pa.Table, month:str, model=DEFAULT_MODEL, batch_size=3
     # in the format saved_vecs[1,4,2,3] which return a list using nparray as the indexes.
 
 # searches embeddings and returns the top_k results (default 10), return as pyarrow table
-def semantic_search(table: pa.Table, doc_vecs: np.ndarray, query: str, top_k=10,model_name=DEFAULT_MODEL) -> pa.Table:
+def semantic_search(table: pa.Table, doc_vecs: np.ndarray, query: str, model_name: str, top_k:int) -> pa.Table:
     # if no records, return table
     if table.num_rows == 0:
         return table

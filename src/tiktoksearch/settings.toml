@@ -1,23 +1,4 @@
-# settings.toml: TikTok Search
-#
-# Every command-line flag and every config.json key in one file.
-#
-# Mapping from the old sources:
-#   config.json "start_month"     -> [search] start      (--start)
-#   config.json "months"          -> [search] months     (--months)
-#   config.json "limit"           -> [search] limit      (--limit)
-#   config.json "output_type"     -> [search] output_type (--output_type)
-#   config.json "output_columns"  -> [search] select     (--select)
-#   config.json "embedding_model" -> [semantic] model    (--model)
-#   everything else in config.json lives under [cache], [compression] or [schema]
-#
-# Values here are defaults. A flag passed on the command line should override
-# the matching value in this file.
 
-# ---------------------------------------------------------------------------
-# Search window and output   (CLI: --start --months --limit --select --output
-#                                  --output_type)
-# ---------------------------------------------------------------------------
 [search]
 start = "2018-07"            # --start YYYY-MM. First monthly file to search.
 months = 1                  # --months N. Number of monthly files to search (>= 1).
@@ -29,9 +10,7 @@ output = ""                   # --output NAME. File name only, no folders. Empty
                               # from the months and the query.
 output_type = "parquet"        # --output_type. "parquet" or "csv" (csv is saved as .csv.zst).
 
-# ---------------------------------------------------------------------------
-# Local cache   (config.json only, no CLI flag)
-# ---------------------------------------------------------------------------
+
 [cache]
 # Largest cache file to save per month, in bytes. (1536870912 = 1.5 GiB)
 # Code fallback if omitted: 524288000 (500 MiB).
@@ -39,17 +18,12 @@ max_local_parquet_byte_size = 1536870912
 # Columns stored in the local cache. If omitted, all columns are cached.
 cached_columns = ["hashtags", "caption", "video_id", "language"]
 
-# ---------------------------------------------------------------------------
-# Compression   (config.json only, no CLI flag)
-# ---------------------------------------------------------------------------
+
 [compression]
 # Zstandard level for cache and output files. Code fallback if omitted: 9.
 compression_level = 9
 
-# ---------------------------------------------------------------------------
-# Semantic ranking   (CLI: --semantic_query --query --top --model)
-# Runs on the rows that survive the filters. Needs: pip install -e ".[semantic]"
-# ---------------------------------------------------------------------------
+
 [semantic]
 semantic_query = false        # --semantic_query. true = rank filtered rows by meaning.
                               # Requires "caption" and "hashtags" in [search] select.
@@ -58,7 +32,7 @@ query = ""                    # --query "text". Required when semantic_query is 
 top = 10                      # --top N. Number of ranked rows to save (>= 1).
 model = "Qwen/Qwen3-Embedding-4B"   # --model. Hugging Face embedding model.
                               # (config.json: embedding_model; built-in default shown)
-
+open = false                  # opens top n semantic search results in tiktok web browser
 # ---------------------------------------------------------------------------
 # Column filters   (CLI: one --<column> flag per column in schema.json)
 #

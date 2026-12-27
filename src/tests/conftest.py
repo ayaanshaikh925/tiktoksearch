@@ -1,20 +1,47 @@
 """Shared setup. pytest loads this file automatically before the tests."""
-import sys
-from pathlib import Path
+import dataclasses
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from tiktoksearch import hf_validation
 from tiktoksearch import input_validation
 from tiktoksearch import parquet_sql
+from tiktoksearch import semantic_search
+from tiktoksearch import settings as settings_module
 from tiktoksearch import utils
 
 COLUMNS = ["hashtags", "caption", "video_id"]
 
+TEST_SETTINGS = settings_module.Settings(
+    search=settings_module.SearchSettings(
+        start="2020-01", months=2, limit=100, select=["video_id"]),
+    cache=settings_module.CacheSettings(
+        max_local_parquet_byte_size=10**6, cached_columns=COLUMNS),
+    semantic=settings_module.SemanticSettings(open=False),
+)
+
+
+@pytest.fixture
+def use_settings(monkeypatch):
+    """Swap in different settings. Pass whole sections: use_settings(cache=...)."""
+    def use(**sections):
+        new = dataclasses.replace(TEST_SETTINGS, **sections)
+        # for modules that call get_settings() when they need it
+        monkeypatch.setattr(settings_module, "load_settings", lambda *a: new)
+        settings_module.get_settings.cache_clear()
+        # for modules that keep their own copy from import time
+        for module in (input_validation, parquet_sql, hf_validation):
+            monkeypatch.setattr(module, "settings", new)
+        return new
+
+    yield use
+    settings_module.get_settings.cache_clear()
+
 
 @pytest.fixture(autouse=True)
-def isolated_project(tmp_path, monkeypatch):
+def isolated_project(tmp_path, monkeypatch, use_settings):
     """Point every test at a temporary folder and a fixed set of settings."""
     cache, output = tmp_path / "cache", tmp_path / "output"
     cache.mkdir()
@@ -23,14 +50,8 @@ def isolated_project(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "OUTPUT_DIR", output)
     monkeypatch.setattr(parquet_sql, "CACHE_DIR", cache)
     monkeypatch.setattr(parquet_sql, "SIZES_PATH", tmp_path / "sizes.json")
-    monkeypatch.setattr(input_validation, "save_columns", COLUMNS)
-    monkeypatch.setattr(input_validation, "output_columns", ["video_id"])
-    monkeypatch.setattr(parquet_sql, "save_columns", COLUMNS)
-    monkeypatch.setattr(input_validation, "config", {
-        "default_columns": list(input_validation.column_types),
-        "start_month": "2020-01", "months": 2, "limit": 100,
-    })
-    monkeypatch.setattr(parquet_sql, "config", {"max_local_parquet_byte_size": 10**6})
+    monkeypatch.setattr(semantic_search, "EMBEDDING_DIR", tmp_path / "embeddings")
+    use_settings()
     return tmp_path
 
 
@@ -50,3 +71,30 @@ def posts_file(tmp_path, posts):
     path = tmp_path / "2020-01.parquet"
     pq.write_table(posts, path)
     return path.as_posix()
+
+
+class FakeModel:
+    """Stands in for the embedding model: one direction per topic word."""
+    TOPICS = ("python", "java", "cat")
+
+    def __init__(self):
+        self.encoded = []   # every caption the model was asked to embed
+
+    def _vector(self, text):
+        return [float(topic in text.lower()) for topic in self.TOPICS]
+
+    def encode_document(self, texts, **kwargs):
+        import numpy as np
+        self.encoded.extend(texts)
+        return np.array([self._vector(t) for t in texts])
+
+    def encode_query(self, text, **kwargs):
+        import numpy as np
+        return np.array(self._vector(text), dtype=np.float32)
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    model = FakeModel()
+    monkeypatch.setattr(semantic_search, "load_model", lambda name: model)
+    return model

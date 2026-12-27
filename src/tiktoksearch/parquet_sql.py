@@ -6,15 +6,16 @@ import pyarrow.csv as csv
 import pyarrow as pa
 import os
 
-from .hf_validation import save_columns
 from .utils import get_parquet_name, find_compatible_cache, check_for_temp_file, write_json, get_column_schema, get_type, remove_redundant_cache
 from .constants import CACHE_DIR, SIZES_PATH, OPERATOR_PATTERN
-from .input_validation import config
 from .boolean_search import tokenize, Parser ,to_sql
+from .settings import get_settings
+
+settings = get_settings()
 column_types = get_column_schema()
 
 def build_filtered_table(hf_path: str):
-    cols = ", ".join(f'"{c}"' for c in save_columns)
+    cols = ", ".join(f'"{c}"' for c in settings.save_columns)
     query = f"""
         SELECT {cols}
         FROM read_parquet(?)
@@ -26,13 +27,13 @@ def build_filtered_table(hf_path: str):
 def get_parquet_file(file_path, keywords, parquet_sizes):
     # return (source, is_filtered). source will be used by duckdb.
     # source can be either remote hf_path, local parquet file or pyarrow table
-    max_bytes = config.get("max_local_parquet_byte_size", 500 * (1024 ** 2))
+    max_bytes = settings.cache.max_local_parquet_byte_size
     hf_path = f"hf://{file_path}"
     key = get_parquet_name(file_path)
     cached_parquet_path = CACHE_DIR / f"{key}.parquet"
 
     # search for parquet files that contain both columns that need to be searched and saved
-    needed_columns = set(keywords) | set(save_columns)
+    needed_columns = set(keywords) | set(settings.save_columns)
 
     local_parquet_path = find_compatible_cache(file_path, needed_columns)
     if local_parquet_path is not None:
@@ -40,7 +41,7 @@ def get_parquet_file(file_path, keywords, parquet_sizes):
         return local_parquet_path, True
 
     # check to see if all search columns are within output columns. Only want to build table if we can use it later.
-    if not set(keywords) <= set(save_columns):
+    if not set(keywords) <= set(settings.save_columns):
         return hf_path, False
 
 
@@ -64,7 +65,7 @@ def get_parquet_file(file_path, keywords, parquet_sizes):
     table = build_filtered_table(hf_path)
     # write parquet file to buffer in memory
     buf = io.BytesIO()
-    pq.write_table(table, buf, compression="zstd", compression_level=config.get("compression_level",9))
+    pq.write_table(table, buf, compression="zstd", compression_level=settings.compression.compression_level)
     # get the size of built parquet file
     size = buf.getbuffer().nbytes
 
@@ -79,7 +80,7 @@ def get_parquet_file(file_path, keywords, parquet_sizes):
             f.write(buf.getbuffer())
         # only name cached file .parquet if file completes.
         os.replace(temp_path, cached_parquet_path)
-        remove_redundant_cache(file_path, cached_parquet_path, save_columns)
+        remove_redundant_cache(file_path, cached_parquet_path, settings.save_columns)
     else:
         # buffer size was too big, delete empty tmp file.
         temp_path.unlink()
@@ -168,7 +169,7 @@ def search_tables(source, is_filtered, keywords, select, limit=None):
 
 def save_arrow_table_to_disk(table:pa.Table,save_path, output_type):
     # get zstd compression level from config, default is level 9/22
-    level = config.get("compression_level",9)
+    level = settings.compression.compression_level
     if output_type == "parquet":
         pq.write_table(table, f"{save_path}", compression="zstd", compression_level=level)
     else:

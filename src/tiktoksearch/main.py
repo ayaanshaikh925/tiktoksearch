@@ -32,7 +32,6 @@ def main():
     )
 
     args, keywords = parse_args()
-    check_columns()
 
     fs = get_hf_system()
     schema_validation()
@@ -78,7 +77,7 @@ def main():
 
     if args.semantic_query and vec_parts:
         # search the embeddings using the user's query, return top_k records.
-        new_table = semantic_search(new_table, np.vstack(vec_parts), args.query, args.top, args.model)
+        new_table = semantic_search(new_table, np.vstack(vec_parts), args.query, args.model, args.top)
         # output the semantic query
         for row in new_table.to_pylist():
             print(f"{row['score']:.3f}  {row['caption']}  {row['hashtags']}")

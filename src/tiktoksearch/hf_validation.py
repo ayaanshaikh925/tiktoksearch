@@ -2,9 +2,11 @@ from huggingface_hub import HfFileSystem
 from huggingface_hub.errors import HfHubHTTPError
 import sys
 import logging
-from .constants import repo_path
-from .input_validation import save_columns
 import pyarrow.parquet as pq
+
+from .constants import repo_path
+from .settings import get_settings
+settings = get_settings()
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,7 @@ def get_hf_system():
 def schema_validation():
     remote_path = f"hf://datasets/datasocial/tiktok-5.6B-videos/data/2015-05.parquet"
     schema = pq.read_schema(remote_path)
-    for col in save_columns:
+    for col in settings.save_columns:
         try:
             field_name = schema.field(col).name
         except KeyError as e:

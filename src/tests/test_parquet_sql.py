@@ -6,7 +6,10 @@ import zstandard as zstd
 
 from tiktoksearch import parquet_sql
 from tiktoksearch import utils
+from tiktoksearch.settings import CacheSettings
 from tiktoksearch.parquet_sql import get_parquet_file, save_arrow_table_to_disk, search_tables
+
+from conftest import COLUMNS
 
 
 def ids(source, keywords, is_filtered=True, limit=None):
@@ -48,7 +51,7 @@ def fake_download(monkeypatch):
 
     def build(path):
         calls.append(path)
-        return pa.table({c: pa.array([], pa.string()) for c in parquet_sql.save_columns})
+        return pa.table({c: pa.array([], pa.string()) for c in parquet_sql.settings.save_columns})
 
     monkeypatch.setattr(parquet_sql, "build_filtered_table", build)
     return calls
@@ -63,14 +66,18 @@ def test_second_search_uses_the_cache(fake_download):
     assert is_filtered
 
 
-def test_cache_is_reused_when_all_columns_are_cached(fake_download, monkeypatch):
-    # fails until bug 2 is fixed in find_compatible_cache
-    everything = list(utils.get_column_schema())
-    monkeypatch.setattr(parquet_sql, "save_columns", everything)
-    monkeypatch.setattr("tiktoksearch.input_validation.save_columns", everything)
+def test_cache_is_reused_when_all_columns_are_cached(fake_download, use_settings):
+    use_settings(cache=CacheSettings(cached_columns=None))
     sizes = {}
     get_parquet_file("repo/2020-01.parquet", {}, sizes)
     get_parquet_file("repo/2020-01.parquet", {}, sizes)
+    assert len(fake_download) == 1
+
+
+def test_cached_column_can_be_searched_without_being_selected(fake_download):
+    # --select is only video_id here, but caption is a cached column
+    source, is_filtered = get_parquet_file("repo/2020-01.parquet", {"caption": ["a"]}, {})
+    assert is_filtered
     assert len(fake_download) == 1
 
 
@@ -80,10 +87,20 @@ def test_uncached_search_column_reads_remote(fake_download):
     assert fake_download == []
 
 
-def test_file_too_big_is_not_saved(fake_download, monkeypatch):
-    monkeypatch.setattr(parquet_sql, "config", {"max_local_parquet_byte_size": 1})
-    get_parquet_file("repo/2020-01.parquet", {}, {})
+def test_file_too_big_is_not_saved(fake_download, use_settings):
+    use_settings(cache=CacheSettings(max_local_parquet_byte_size=1, cached_columns=COLUMNS))
+    sizes = {}
+    get_parquet_file("repo/2020-01.parquet", {}, sizes)
     assert list(utils.CACHE_DIR.iterdir()) == []
+    # the size is remembered, so the month is not downloaded and built a second time
+    assert get_parquet_file("repo/2020-01.parquet", {}, sizes)[1] is False
+    assert len(fake_download) == 1
+
+
+def test_download_keeps_cached_columns_and_drops_empty_posts(posts_file):
+    table = parquet_sql.build_filtered_table(posts_file)
+    assert table.column_names == COLUMNS
+    assert table["video_id"].to_pylist() == [1, 2, 3]
 
 
 def test_leftover_tmp_file_reads_remote(fake_download):

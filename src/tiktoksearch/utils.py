@@ -7,6 +7,7 @@ import time
 
 from .constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR, TIKTOK_URL
 
+
 def load_json(path: Path):
     if path.exists():
         with path.open("r") as f:
@@ -38,12 +39,12 @@ def check_for_temp_file(file_path: Path):
 
 #build parquet file name, needs to be rebuilt for different column save selections
 def get_parquet_name(file_path):
-    # import in function to avoid circular import
-    from .input_validation import save_columns, config
+    from .settings import get_settings
+    settings = get_settings()
     cols = ""
     file_name = Path(file_path).stem
-    if save_columns != config.get("default_columns"):
-        cols = "_".join(sorted(save_columns))
+    if settings.save_columns != settings.default_columns:
+        cols = "_".join(sorted(settings.save_columns))
     # return string in format 2020-09_column1_column2.
     if cols != "":
         return f"{file_name}__{cols}"
@@ -80,7 +81,7 @@ def parquet_save_name(keywords:dict, start_month, end_month):
 
 # make sure correct output file has correct suffix.
 def resolve_output_path(name, output_type):
-    name = Path(name).stem
+    name = Path(name).name
     suffix = ".parquet" if output_type == "parquet" else ".csv.zst"
     # drops any folders, so "../../x" can't escape OUTPUT_DIR
     name = Path(name).name
