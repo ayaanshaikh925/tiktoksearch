@@ -50,7 +50,7 @@ tiktoksearch --posted_at ">=2020-01-15" --start 2020-01
 | `--limit N` | maximum posts to save | `1000` |
 | `--select COL ...` | columns to save (must be cached columns) | `hashtags caption video_id language` |
 | `--output NAME` | output file name | built from your search |
-| `--output_type` | `parquet` or `csv` (compressed, `.csv.zst`) | `parquet` |
+| `--output_type` | `parquet` or `csv` (compressed, `.csv.zst`; list columns such as `hashtags` are written as JSON arrays) | `parquet` |
 
 Run `tiktoksearch --help` to see every flag.
 

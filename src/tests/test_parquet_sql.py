@@ -1,3 +1,5 @@
+import json
+
 import pyarrow as pa
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
@@ -118,3 +120,21 @@ def test_save_results(tmp_path, posts, output_type):
         with open(path, "rb") as f, zstd.ZstdDecompressor().stream_reader(f) as data:
             saved = csv.read_csv(data)
     assert saved["video_id"].to_pylist() == [1, 2, 3, 4]
+
+
+def test_csv_stores_lists_as_json(tmp_path):
+    hashtags = [["caf\u00e9", 'a,"b"'], [], None]
+    mentions = [[1, 2], [], None]
+    table = pa.table({
+        "hashtags": pa.array(hashtags, pa.list_(pa.string())),
+        "mentions": pa.array(mentions, pa.list_(pa.uint64())),
+    })
+    path = tmp_path / "out"
+    save_arrow_table_to_disk(table, path, "csv")
+    with open(path, "rb") as f, zstd.ZstdDecompressor().stream_reader(f) as data:
+        saved = csv.read_csv(data)
+
+    assert saved.column_names == ["hashtags", "mentions"]
+    for name, expected in [("hashtags", hashtags), ("mentions", mentions)]:
+        # a null list is an empty cell
+        assert [json.loads(v) if v else None for v in saved[name].to_pylist()] == expected

@@ -1,5 +1,6 @@
 import duckdb
 import io
+import json
 import zstandard as zstd
 import pyarrow.parquet as pq
 import pyarrow.csv as csv
@@ -167,6 +168,16 @@ def search_tables(source, is_filtered, keywords, select, limit=None):
     return con.sql(query, params=params).to_arrow_table()
 
 
+# CSV has no list type, so write each list as a JSON array, e.g. ["cat","funny"]
+def _lists_to_json(table: pa.Table) -> pa.Table:
+    for i, field in enumerate(table.schema):
+        if pa.types.is_list(field.type):
+            values = [None if v is None else json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+                      for v in table.column(i).to_pylist()]
+            table = table.set_column(i, field.name, pa.array(values, pa.string()))
+    return table
+
+
 def save_arrow_table_to_disk(table:pa.Table,save_path, output_type):
     # get zstd compression level from config, default is level 9/22
     level = settings.compression.compression_level
@@ -176,4 +187,4 @@ def save_arrow_table_to_disk(table:pa.Table,save_path, output_type):
         cctx = zstd.ZstdCompressor(level=level)
         with open(save_path, "wb") as f:
             with cctx.stream_writer(f) as out:
-                csv.write_csv(table, out)
+                csv.write_csv(_lists_to_json(table), out)
