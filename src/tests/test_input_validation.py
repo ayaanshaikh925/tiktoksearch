@@ -35,10 +35,10 @@ def test_command_line_overrides_settings(monkeypatch):
     assert (args.months, args.limit, args.output_type) == (7, 3, "csv")
 
 
-def test_select_accepts_any_cached_column(monkeypatch):
-    # "caption" is cached but is not one of the default --select columns
-    args, _ = run(monkeypatch, "--select", "caption")
-    assert args.select == ["caption"]
+def test_select_accepts_any_column(monkeypatch):
+    # "views" is not cached, so it is downloaded when it is needed
+    args, _ = run(monkeypatch, "--select", "caption", "views")
+    assert args.select == ["caption", "views"]
 
 
 def test_select_left_out_of_settings_means_all_cached(monkeypatch, use_settings):
@@ -84,7 +84,6 @@ def test_open_setting_applies_to_semantic_search(
 
 @pytest.mark.parametrize("flags", [
     ["--select", "nope"],     # not a real column
-    ["--select", "views"],    # real, but not cached
     ["--months", "0"],
     ["--start", "2020-13"],
     ["--limit", "abc"],

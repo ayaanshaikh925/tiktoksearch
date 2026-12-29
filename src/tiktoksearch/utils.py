@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import pyarrow.parquet as pq
@@ -5,8 +6,13 @@ from pathlib import Path
 import webbrowser
 import time
 
-from .constants import SCHEMA_PATH, CACHE_DIR, OUTPUT_DIR, TIKTOK_URL
+from .constants import SCHEMA_PATH, CACHE_DIR, EMBEDDING_DIR, OUTPUT_DIR, LOGS_DIR, TIKTOK_URL
 
+
+# create cache, output, embeddings and logs folders if they don't exist.
+def create_folders():
+    for path in (CACHE_DIR, OUTPUT_DIR, LOGS_DIR, EMBEDDING_DIR):
+        path.mkdir(exist_ok=True, parents=True)
 
 def load_json(path: Path):
     if path.exists():
@@ -38,13 +44,21 @@ def check_for_temp_file(file_path: Path):
     return list(CACHE_DIR.glob(f"{file_name}*.tmp"))
 
 #build parquet file name, needs to be rebuilt for different column save selections
-def get_parquet_name(file_path):
+# columns is the list of columns in the file. uses the cached_columns setting if it is not passed
+def get_parquet_name(file_path, columns=None):
     from .settings import get_settings
     settings = get_settings()
+    if columns is None:
+        columns = settings.save_columns
     cols = ""
     file_name = Path(file_path).stem
-    if settings.save_columns != settings.default_columns:
-        cols = "_".join(sorted(settings.save_columns))
+    # compare as sets, because the order of the columns doesn't matter
+    if set(columns) != set(settings.default_columns):
+        cols = "_".join(sorted(columns))
+    # windows file names can't be longer than 255 characters. use a short hash if there are too many columns.
+    # this is safe because cached files are found by the columns inside them, not by their name
+    if len(cols) > 200:
+        cols = f"{len(columns)}cols_{hashlib.sha1(cols.encode()).hexdigest()[:12]}"
     # return string in format 2020-09_column1_column2.
     if cols != "":
         return f"{file_name}__{cols}"
@@ -69,6 +83,25 @@ def find_compatible_cache(file_path, needed_columns):
         smallest = min(matches, key= lambda m: m[0])[1]
         # return as posix path so hf path does not get converted into windows path if user os is windows
         return smallest.as_posix()
+
+# find the cached file for this month that is missing the fewest of the needed columns.
+# returns (path, missing columns), or (None, []) if no file can be used
+def find_partial_cache(file_path, needed_columns):
+    file_name = Path(file_path).stem
+    matches = []
+    for file in CACHE_DIR.glob(f"{file_name}*.parquet"):
+        columns = set(pq.read_schema(file).names)
+        # video_id is needed to match downloaded values to the posts in this file
+        if "video_id" not in columns:
+            continue
+        missing = sorted(set(needed_columns) - columns)
+        matches.append((len(missing), file.stat().st_size, file, missing))
+
+    if not matches:
+        return None, []
+    # fewest missing columns first, then the smallest file
+    _, _, best_file, missing = min(matches, key=lambda m: m[:2])
+    return best_file.as_posix(), missing
 
 def parquet_save_name(keywords:dict, start_month, end_month):
     save_string = f"{start_month}__{end_month}_"
@@ -101,7 +134,11 @@ def remove_redundant_cache(file_path, new_path, new_columns):
         old_columns = set(pq.read_schema(old).names)
         if old_columns <= new_columns:
             # delete parquet that are subset of parquet stored at new_path
-            old.unlink()
+            try:
+                old.unlink()
+            except PermissionError:
+                # windows can't delete a file that another search is still reading. keeping it does no harm
+                pass
 
 def get_months(files, start_month, months):
     # search through files list and find the start file name

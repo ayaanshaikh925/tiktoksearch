@@ -3,13 +3,12 @@ import sys
 import logging
 import importlib.util
 
-from .utils import get_column_schema, load_json, get_type
+from .utils import get_column_schema, get_type
 from .constants import *
 from .settings import get_settings
 
 logger = logging.getLogger(__name__)
 column_types = get_column_schema()
-parquet_sizes = load_json(SIZES_PATH)
 settings = get_settings()
 
 # validate  YYYY-MM is in correct from
@@ -51,7 +50,7 @@ def parse_args():
     # nargs + allows user to pass multiple columns e.g. --select video_id caption
     parser.add_argument("--select", nargs="+", metavar="COLUMN",
                         default=settings.output_columns,
-                        help="Columns to save. Must be cached columns.")
+                        help="Columns to save. Columns that are not cached are downloaded.")
     parser.add_argument("--limit", type=positive_int,
                         default=settings.search.limit,
                         help="Maximum rows to save. Default 10,000.")
@@ -120,9 +119,6 @@ def parse_args():
     unknown = [c for c in args.select if c not in column_types]
     if unknown:
         parser.error(f"--select: unknown column(s) {unknown}")
-    not_cached = [c for c in args.select if c not in settings.save_columns]
-    if not_cached:
-        parser.error(f"--select: {not_cached} are not in cached_columns in settings.toml")
 
     # fail now, not after minutes of filtering
     if args.semantic_query:

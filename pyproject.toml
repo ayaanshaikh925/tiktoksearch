@@ -13,6 +13,7 @@ dependencies = [
     "zstandard",
     "tqdm",
     "numpy",
+    "tomlkit",
 ]
 
 [project.optional-dependencies]
@@ -21,9 +22,13 @@ semantic = [
     "transformers>=4.51",
     "torch",
 ]
+web = [
+    "streamlit>=1.69",
+]
 
 [project.scripts]
 tiktoksearch = "tiktoksearch.main:main"
+tiktoksearch-web = "tiktoksearch.web.launch:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

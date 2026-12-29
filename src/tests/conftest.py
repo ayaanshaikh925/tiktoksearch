@@ -1,16 +1,17 @@
 """Shared setup. pytest loads this file automatically before the tests."""
 import dataclasses
+import shutil
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from tiktoksearch import hf_validation
 from tiktoksearch import input_validation
 from tiktoksearch import parquet_sql
 from tiktoksearch import semantic_search
 from tiktoksearch import settings as settings_module
 from tiktoksearch import utils
+from tiktoksearch.constants import SETTINGS_PATH
 
 COLUMNS = ["hashtags", "caption", "video_id"]
 
@@ -30,14 +31,13 @@ def use_settings(monkeypatch):
         new = dataclasses.replace(TEST_SETTINGS, **sections)
         # for modules that call get_settings() when they need it
         monkeypatch.setattr(settings_module, "load_settings", lambda *a: new)
-        settings_module.get_settings.cache_clear()
-        # for modules that keep their own copy from import time
-        for module in (input_validation, parquet_sql, hf_validation):
-            monkeypatch.setattr(module, "settings", new)
+        settings_module.get_file_settings.cache_clear()
+        # input_validation keeps its own copy from import time
+        monkeypatch.setattr(input_validation, "settings", new)
         return new
 
     yield use
-    settings_module.get_settings.cache_clear()
+    settings_module.get_file_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)
@@ -48,9 +48,14 @@ def isolated_project(tmp_path, monkeypatch, use_settings):
     output.mkdir()
     monkeypatch.setattr(utils, "CACHE_DIR", cache)
     monkeypatch.setattr(utils, "OUTPUT_DIR", output)
+    monkeypatch.setattr(utils, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(utils, "EMBEDDING_DIR", tmp_path / "embeddings")
     monkeypatch.setattr(parquet_sql, "CACHE_DIR", cache)
     monkeypatch.setattr(parquet_sql, "SIZES_PATH", tmp_path / "sizes.json")
     monkeypatch.setattr(semantic_search, "EMBEDDING_DIR", tmp_path / "embeddings")
+    # a copy of the real settings.toml, so tests that save settings can't change the real one
+    shutil.copy(SETTINGS_PATH, tmp_path / "settings.toml")
+    monkeypatch.setattr(settings_module, "SETTINGS_PATH", tmp_path / "settings.toml")
     use_settings()
     return tmp_path
 

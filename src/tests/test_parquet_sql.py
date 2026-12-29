@@ -8,7 +8,7 @@ import zstandard as zstd
 
 from tiktoksearch import parquet_sql
 from tiktoksearch import utils
-from tiktoksearch.settings import CacheSettings
+from tiktoksearch.settings import CacheSettings, get_settings
 from tiktoksearch.parquet_sql import get_parquet_file, save_arrow_table_to_disk, search_tables
 
 from conftest import COLUMNS
@@ -53,7 +53,7 @@ def fake_download(monkeypatch):
 
     def build(path):
         calls.append(path)
-        return pa.table({c: pa.array([], pa.string()) for c in parquet_sql.settings.save_columns})
+        return pa.table({c: pa.array([], pa.string()) for c in get_settings().save_columns})
 
     monkeypatch.setattr(parquet_sql, "build_filtered_table", build)
     return calls

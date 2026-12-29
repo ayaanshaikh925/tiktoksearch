@@ -3,7 +3,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from tiktoksearch import hf_validation
-from tiktoksearch import parquet_sql
+from tiktoksearch import search
 import tiktoksearch.main as main_module
 
 from conftest import COLUMNS
@@ -44,13 +44,10 @@ def test_schema_with_all_cached_columns_passes(monkeypatch):
 def run_main(isolated_project, posts_file, monkeypatch):
     """Run main.py from start to finish, with the network faked."""
     root = isolated_project
-    for name, value in [("ROOT_DIR", root), ("CACHE_DIR", root / "cache"),
-                        ("OUTPUT_DIR", root / "output"), ("LOGS_DIR", root / "logs"),
-                        ("EMBEDDING_DIR", root / "embeddings")]:
-        monkeypatch.setattr(main_module, name, value)
+    monkeypatch.setattr(main_module, "LOGS_DIR", root / "logs")
     monkeypatch.setattr(main_module, "get_hf_system", FakeFS)
     monkeypatch.setattr(main_module, "schema_validation", lambda: None)
-    monkeypatch.setattr(main_module, "get_parquet_file", lambda *a: (posts_file, False))
+    monkeypatch.setattr(search, "get_parquet_file", lambda *a: (posts_file, False))
 
     def run(*flags):
         monkeypatch.setattr("sys.argv", ["main.py", "--output", "result", *flags])

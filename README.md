@@ -1,6 +1,6 @@
 # TikTok Search
 
-A command-line tool for searching the [datasocial/tiktok-5.6B-videos](https://huggingface.co/datasets/datasocial/tiktok-5.6B-videos) dataset (TikTok captions, hashtags, view counts, and more) without downloading the whole thing.
+A command-line tool and local web app for searching the [datasocial/tiktok-5.6B-videos](https://huggingface.co/datasets/datasocial/tiktok-5.6B-videos) dataset (TikTok captions, hashtags, view counts, and more) without downloading the whole thing.
 
 ## Install
 
@@ -19,6 +19,21 @@ tiktoksearch --caption "cat OR dog" --start 2020-01 --months 2 --limit 1000
 ```
 
 This searches January and February 2020 and saves up to 1,000 matching posts to the `output/` folder. Open any result at `https://tiktok.com/share/video/<video_id>`.
+
+## Web app
+
+```bash
+pip install -e ".[web]"
+tiktoksearch-web
+```
+
+This opens the app in your browser. It only runs on your own computer.
+
+1. Pick the columns to filter by and fill in a query, range or date for each one.
+2. Choose the months, output columns and cached columns in the sidebar.
+3. Press **Search**, then download the results as Parquet or CSV, or rank them by meaning.
+
+Changes in the sidebar only apply to the open page. **Save as defaults** writes them to `settings.toml`, so the command line uses them too.
 
 ## Searching
 
@@ -48,7 +63,7 @@ tiktoksearch --posted_at ">=2020-01-15" --start 2020-01
 | `--start YYYY-MM` | first month to search | `2018-07` |
 | `--months N` | how many months to search | `1` |
 | `--limit N` | maximum posts to save | `1000` |
-| `--select COL ...` | columns to save (must be cached columns) | `hashtags caption video_id language` |
+| `--select COL ...` | columns to save | `hashtags caption video_id language` |
 | `--output NAME` | output file name | built from your search |
 | `--output_type` | `parquet` or `csv` (compressed, `.csv.zst`; list columns such as `hashtags` are written as JSON arrays) | `parquet` |
 
@@ -76,10 +91,16 @@ The default model is large and downloads the first time you use it. For a lighte
 
 To change the defaults, edit `src/tiktoksearch/settings.toml`. You can also save filters there under `[filters]`. Command-line flags override the file.
 
+### Cached columns
+
+Only the columns in `cached_columns` are kept on your computer. If a search needs another column, such as `views`, only that column (and `video_id`, to match the posts) is downloaded and added to the results.
+
+You are asked once per column whether to save it to the cache. The answer is stored in `settings.toml`: "yes" adds the column to `cached_columns`, "no" adds it to `never_cache_columns`. If the command runs in a script, where nobody can answer, the column is used but not saved.
+
 ## How it works
 
 1. You choose the months and filters.
-2. The tool reads each month's file from Hugging Face, or from your local cache if it has already saved it.
+2. The tool reads each month's file from Hugging Face, or from your local cache if it has already saved it. Columns missing from the cache are downloaded separately.
 3. Matching posts are collected until it reaches your limit.
 4. With semantic search on, those posts are ranked by meaning.
 5. The results are saved to `output/`.

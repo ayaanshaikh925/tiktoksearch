@@ -4,8 +4,8 @@ start = "2018-07"            # --start YYYY-MM. First monthly file to search.
 months = 1                  # --months N. Number of monthly files to search (>= 1).
 limit = 1000               # --limit N. Maximum rows to save (>= 1).
 select = ["hashtags", "caption", "video_id", "language"]
-                              # --select COL ... Columns to save. Must be listed in
-                              # [cache] cached_columns. (config.json: output_columns)
+                              # --select COL ... Columns to save. Columns that are not in
+                              # [cache] cached_columns are downloaded when needed.
 output = ""                   # --output NAME. File name only, no folders. Empty = auto-generated
                               # from the months and the query.
 output_type = "parquet"        # --output_type. "parquet" or "csv" (csv is saved as .csv.zst).
@@ -16,7 +16,11 @@ output_type = "parquet"        # --output_type. "parquet" or "csv" (csv is saved
 # Code fallback if omitted: 524288000 (500 MiB).
 max_local_parquet_byte_size = 1536870912
 # Columns stored in the local cache. If omitted, all columns are cached.
+# Keep "video_id" in this list: it is used to match downloaded columns to cached posts.
 cached_columns = ["hashtags", "caption", "video_id", "language"]
+# Columns that are never added to the cache. They are downloaded again for every search
+# that needs them. You are asked about columns that are in neither list.
+never_cache_columns = []
 
 
 [compression]
